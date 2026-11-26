@@ -1,10 +1,10 @@
 # ADR 023: Shipped content components as a second add-on package
 
 ## Status
-Draft
+Implementing
 
 ## Active branch
-—
+`feature/adr_023-shipped-content-components`
 
 ## Context
 A bare install of the engine can call a model (ADR 014) but cannot reach any input a model is useful
@@ -57,12 +57,28 @@ error (ADR 005), not in the middle of a run. The library itself is chosen and ap
 implementation session that writes the component.
 
 ### 3. The first slice is the one the digest needs
-- **Fetch a page** over `http` or `https` into a parameter or a text artifact, with a timeout, a
-  bound on the size of the body and a bound on redirects; a failed fetch is an error value with its
-  own code, routable by the guards of the node, never an exception.
+- **Fetch a page** over `http` or `https` into a text artifact, with a timeout, a bound on the size
+  of the body and a bound on redirects; the body never enters `state.params`, which is written every
+  turn and carried by the journal and the report — a parameter holds a reference to the artifact
+  (ADR 020). A failed fetch is an error value, never an exception, under one code of a closed set —
+  a timeout, an HTTP status outside success, a body over its bound, a scheme refused or too many
+  redirects — so the guards of the node route each apart: a timeout may be retried where a missing
+  page is handed over. A body over its bound fails; it is never truncated, because a cut page loses
+  content unseen. The bound is counted in bytes of the body and protects the process; the size of a
+  piece given to a model is a separate budget (below).
 - **The text of an HTML page**, on `html.parser`: the visible text with scripts, styles and markup
-  dropped; no per-site extraction rules.
+  dropped, taken from the elements a configured ordered list of tag names selects. The first tag of
+  the list that occurs in the page gives the text — every occurrence of it, in document order, a
+  nested occurrence counted once; the list defaults to `main`, `article`, `body`, so the fallback to
+  the whole body is an entry of the default, not a hidden rule. A list none of whose tags occurs is an
+  error value with its own code, never an empty text. Only tag names are accepted: no classes, no
+  selectors, no per-site extraction rules.
 - **A document written as PDF** from a text or Markdown artifact the run already composed (ADR 020).
+  Markdown is rendered in a declared subset — headings, paragraphs, lists, links, emphasis — by the
+  package's own parser onto the primitives of the PDF library; anything outside the subset is written
+  as its text. The text is Unicode: a font covering it ships in the package with its licence, because
+  the built-in fonts of PDF libraries cover only Latin-1, and a model's text carries typographic
+  quotes and dashes.
 
 Splitting a text too large for the model stays the existing `split_text_to_deque` with a size the
 workflow declares. Markdown output already exists through ADR 020 template rendering.
@@ -82,16 +98,32 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   delivery, and a dependency group is not installed by an operator who takes the wheel.
 - **A separate project in `examples/` as a workspace member.** The cleanest boundary. Rejected: a
   second project and lock for what is still one package of the same repository.
+- **A fetched body into a parameter, or a configured choice of parameter or artifact.** Rejected: a
+  page of hundreds of kilobytes in `state.params` swells the state written every turn, the journal and
+  the report; a choice doubles the test and help surface for a case the artifact reference covers.
+- **One error code for every failed fetch, the cause in its message.** Rejected: guards route on the
+  code, so a retryable timeout and a missing page would take one path. Truncating a body over its
+  bound instead of failing was weighed and rejected for the content it loses unseen.
+- **The text of the whole body, always.** Rejected: navigation, footers and link lists reach the
+  model, take its context and degrade the summary. A fixed `main`/`article`/`body` chain was weighed
+  and widened to a configured list with that chain as its default, so an author can name the elements
+  a page keeps its content in.
+- **PDF from plain text only.** Rejected: the composed Markdown loses its headings and lists, and the
+  delivered document reads as a dump.
+- **Latin-1 with replaced characters instead of a shipped font.** Rejected: it alters the model's text
+  silently; the shipped font costs the size of the wheel and a licence carried in the delivery.
 
 ## Consequences
 - Costs: a second supported package with its help entries and tests, the tests never reaching the
-  network; one optional extra and its library; the project owns the failure modes of a fetch.
+  network; one optional extra and its library; a shipped font file and its licence; a small Markdown
+  parser the project owns; the project owns the failure modes of a fetch.
 - Enables: the documentation digest of step 19 and any workflow over published text from a bare
   install plus one configuration line.
 - Closes off: content components entering the core without superseding this decision.
 - Leaves open: reading text out of a PDF; a report written as HTML; splitting by the context window
   a provider declares rather than by a declared size, which needs the provider configuration visible
-  to a function and a size counted in tokens; per-site extraction rules.
+  to a function and a size counted in tokens; per-site extraction rules — classes or selectors beyond
+  tag names; Markdown beyond the declared subset.
 
 ## Related ADRs
 - ADR 005 — the external-module loading this package relies on.
@@ -105,3 +137,8 @@ None yet.
 
 ## Change log
 - 2026-11-27: opened as Draft in session `2026-11-27-architecture-2`.
+- 2026-11-27: session `2026-11-27-architecture-3` fixed in §3 that a fetched body goes to an artifact
+  only, that the text of a page comes from a configured ordered list of tag names defaulting to
+  `main`, `article`, `body`, that the PDF renders a declared Markdown subset in a shipped Unicode
+  font, and that a failed fetch has a closed set of codes with a body over its bound failing, never
+  truncated; moved to Implementing.
