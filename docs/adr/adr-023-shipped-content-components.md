@@ -154,6 +154,13 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   `html_text_write_error`. The output text is the tag that gave the text.
 - Both standard-library components write through the ADR 020 artifact write, so a name or path
   conflict reads `artifact_overwritten` or `artifact_path_conflict` as for every composed artifact.
+- Both take an opt-in `allow_overwrite`, added in session `2026-11-27-implementation-3` with the
+  owner's approval, because a node that runs once per page of a list writes the same name on every
+  pass and nothing in a definition gives a pass a name of its own. It rewrites only the artifact the
+  name already registers at the same path, recorded as an `overwritten` artifact event; an existing
+  name at another path, or a path backing another artifact, is refused as without it. Weighed and
+  not taken: template text in the components' address and name, which ties the pages to one address
+  scheme, and template text in every function argument of the core, an ADR 016 extension.
 - PDF: the library is reportlab (BSD), the `pdf` extra pinned to `>=5.1,<6`, approved by the owner;
   the development group installs the extra so the tests run in CI. The font is Noto Sans in four
   faces under the SIL Open Font License 1.1, shipped with `OFL.txt` in `workflow_engine_content/fonts`.
@@ -180,3 +187,6 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 - 2026-11-27: session `2026-11-27-implementation-1` built the package and recorded the
   implementation notes: the two fetch codes added to the closed set, the PDF library reportlab
   and the font Noto Sans with their licences.
+- 2026-11-28: session `2026-11-27-implementation-3` added the `allow_overwrite` opt-in of the two
+  standard-library components and the documentation-digest example, the class 4 evidence named in
+  the Consumer.

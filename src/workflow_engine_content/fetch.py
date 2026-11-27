@@ -19,12 +19,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, OpenerDirector, Request, build_opener
 
-from workflow_engine.actions.create_artifact_functions import _write_artifact_text
 from workflow_engine.exceptions import FunctionRuntimeError
 from workflow_engine.models.state import StateReadOnlyView
 from workflow_engine.output import ActionNodeOutput
 from workflow_engine.registry.function_registry import register_function
 from workflow_engine.validators.functions_validators import not_empty_str_arg_validator
+from workflow_engine_content._artifact_write import write_text_artifact
 
 FETCH_TIMEOUT = "fetch_timeout"
 FETCH_CONNECTION_ERROR = "fetch_connection_error"
@@ -150,6 +150,7 @@ def fetch_url_to_artifact(
         DEFAULT_MAX_BYTES
     ),
     max_redirects: Annotated[int, "Largest number of redirects followed"] = DEFAULT_MAX_REDIRECTS,
+    allow_overwrite: Annotated[bool, "Rewrite the artifact this name already registers at the same path"] = False,
 ) -> ActionNodeOutput:
     """Fetch a page with a GET request and write its body, decoded as text, to an artifact.
 
@@ -169,6 +170,9 @@ def fetch_url_to_artifact(
     than http or https, the original address's or a redirect's, and 'fetch_too_many_redirects' past
     'max_redirects'. An existing artifact name returns 'artifact_overwritten', a path already backing
     another artifact 'artifact_path_conflict', and an OS error while writing 'fetch_write_error'.
+    With 'allow_overwrite' a node inside a loop rewrites the artifact its name already registers at
+    the same path, one working artifact for every page; an existing name at another path is still
+    refused.
     A bound that is not positive is a configuration fault and fails the run.
     """
     _check_bounds(timeout_seconds, max_bytes, max_redirects)
@@ -177,7 +181,7 @@ def fetch_url_to_artifact(
     except _FetchFailure as failure:
         return ActionNodeOutput(output_text="", error_code=failure.code, error_msg=failure.message)
 
-    return _write_artifact_text(
+    return write_text_artifact(
         artifact_name=artifact_name,
         artifact_path=artifact_path,
         artifact_description=artifact_description if artifact_description else f"Body of '{url}'",
@@ -186,4 +190,5 @@ def fetch_url_to_artifact(
         state=state,
         write_error_code=FETCH_WRITE_ERROR,
         output_text=final_url,
+        allow_overwrite=allow_overwrite,
     )

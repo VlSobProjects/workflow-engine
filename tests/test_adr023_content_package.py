@@ -266,6 +266,35 @@ class TestFetch:
 
         assert result.error_code == "artifact_overwritten"
 
+    def test_allow_overwrite_rewrites_the_artifact_the_name_registers(self, base_url, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<p>old</p>", name="page"))
+
+        result = fetch_url_to_artifact(url=f"{base_url}/page", artifact_name="page", state=state, allow_overwrite=True)
+
+        assert result.error_code is None
+        assert result.artifacts["page"].relative_path == Path("page.html")
+        assert artifact_text(tmp_path, "page.html") == PAGE
+
+    def test_allow_overwrite_does_not_move_a_name_to_another_path(self, base_url, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<p>old</p>", name="page"))
+
+        result = fetch_url_to_artifact(
+            url=f"{base_url}/page", artifact_name="page", state=state, artifact_path="other.html", allow_overwrite=True
+        )
+
+        assert result.error_code == "artifact_overwritten"
+        assert not (tmp_path / "artifacts" / "other.html").exists()
+
+    def test_allow_overwrite_does_not_take_the_path_of_another_artifact(self, base_url, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<p>old</p>", name="page"))
+
+        result = fetch_url_to_artifact(
+            url=f"{base_url}/page", artifact_name="other", state=state, artifact_path="page.html", allow_overwrite=True
+        )
+
+        assert result.error_code == "artifact_path_conflict"
+        assert artifact_text(tmp_path, "page.html") == "<p>old</p>"
+
     @pytest.mark.parametrize(
         "bounds", [{"timeout_seconds": 0}, {"max_bytes": 0}, {"max_redirects": -1}], ids=["timeout", "bytes", "hops"]
     )
@@ -357,6 +386,21 @@ class TestHtmlText:
         result = html_text_to_artifact(source_artifact_name="absent", artifact_name="text", state=build_state())
 
         assert result.error_code == "artifact_not_found"
+
+    def test_an_existing_text_artifact_is_refused_unless_overwrite_is_allowed(self, build_state, tmp_path):
+        artifacts = html_artifact(tmp_path, "<main>New</main>")
+        artifacts["text"] = WorkflowArtifact(Path("text.txt"), datetime.now(tz=UTC), description="old text")
+        (tmp_path / "artifacts" / "text.txt").write_text("Old\n", encoding="utf-8")
+        state = build_state(artifacts)
+
+        refused = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state)
+        rewritten = html_text_to_artifact(
+            source_artifact_name="page", artifact_name="text", state=state, allow_overwrite=True
+        )
+
+        assert refused.error_code == "artifact_overwritten"
+        assert rewritten.error_code is None
+        assert artifact_text(tmp_path, "text.txt") == "New\n"
 
 
 class TestItLoadsAsAnExternalModule:

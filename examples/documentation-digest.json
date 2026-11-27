@@ -1,0 +1,528 @@
+{
+  "schema_version": "1",
+  "flow_id": "documentation-digest",
+  "start_node_id": "INIT_QUEUE",
+  "inputs": [
+    {
+      "name": "pages",
+      "type": "list",
+      "required": true,
+      "description": "Addresses of the public pages the digest is made of, in the order they are summarized, for example [\"https://example.org/release-notes\"]"
+    },
+    {
+      "name": "topic",
+      "type": "str",
+      "required": true,
+      "description": "What the pages are about, named in every prompt, for example \"model release notes\""
+    }
+  ],
+  "deliverables": [
+    "digest_pdf",
+    "digest_md"
+  ],
+  "nodes": [
+    {
+      "id": "INIT_QUEUE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "page_queue",
+          "items": "param.pages"
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_SECTIONS"
+        }
+      ]
+    },
+    {
+      "id": "INIT_SECTIONS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_list_param",
+        "function_parameters": {
+          "param_name": "sections"
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_PAGE"
+        }
+      ]
+    },
+    {
+      "id": "POP_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "page_queue",
+          "param_name": "cur_url",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "COMPOSE"
+        },
+        {
+          "next": "FETCH"
+        }
+      ]
+    },
+    {
+      "id": "FETCH",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "fetch_url_to_artifact",
+        "function_parameters": {
+          "url": "param.cur_url",
+          "artifact_name": "page_html",
+          "artifact_path": "work/page.html",
+          "allow_overwrite": true
+        }
+      },
+      "max_attempts": 1,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "EXTRACT"
+        },
+        {
+          "errors": [
+            "fetch_timeout",
+            "fetch_connection_error"
+          ],
+          "next": "FETCH",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "fetch_http_status",
+            "fetch_body_too_large",
+            "fetch_body_not_text",
+            "fetch_scheme_refused",
+            "fetch_too_many_redirects"
+          ],
+          "next": "SKIP_PAGE"
+        },
+        {
+          "fail": "page_not_fetched"
+        }
+      ]
+    },
+    {
+      "id": "EXTRACT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_text_to_artifact",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "artifact_name": "page_text",
+          "artifact_path": "work/page.txt",
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_TEXT"
+        },
+        {
+          "errors": [
+            "html_text_no_tag",
+            "html_text_empty"
+          ],
+          "next": "SKIP_PAGE"
+        },
+        {
+          "fail": "page_text_not_written"
+        }
+      ]
+    },
+    {
+      "id": "READ_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "read_text_file",
+        "function_parameters": {
+          "file_path": "artifact.page_text",
+          "param_name": "page_text"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "SUMMARIZE"
+        },
+        {
+          "fail": "page_text_not_read"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
+        "answer": [
+          {
+            "name": "page_summary",
+            "description": "A summary of the page of at most 150 words"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "COLLECT"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "next": "SPLIT_TEXT"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SPLIT_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "split_text_to_deque",
+        "function_parameters": {
+          "text": "param.page_text",
+          "param_name": "chunk_queue",
+          "chunk_size": 6000
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_PARTS"
+        },
+        {
+          "fail": "page_text_not_split"
+        }
+      ]
+    },
+    {
+      "id": "INIT_PARTS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_list_param",
+        "function_parameters": {
+          "param_name": "part_summaries",
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "POP_CHUNK",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "chunk_queue",
+          "param_name": "cur_chunk",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "SUMMARIZE_PARTS"
+        },
+        {
+          "next": "SUMMARIZE_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE_CHUNK",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nPick out what matters to a reader of a digest of ${param.topic} in this part and summarize it in at most 80 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
+        "answer": [
+          {
+            "name": "part_summary",
+            "description": "A summary of this part of the page of at most 80 words"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_PART"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE_CHUNK",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "chunk_too_large"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "APPEND_PART",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "part_summaries",
+          "value": "param.part_summary"
+        }
+      },
+      "transitions": [
+        {
+          "errors": [
+            "param_not_found",
+            "param_type_mismatch"
+          ],
+          "fail": "parts_not_collected"
+        },
+        {
+          "next": "POP_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE_PARTS",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order:\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer with the summary alone, without a preamble.",
+        "answer": [
+          {
+            "name": "page_summary",
+            "description": "A summary of the whole page of at most 150 words"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "COLLECT"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE_PARTS",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "parts_too_large"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SKIP_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "not available"
+        }
+      },
+      "save_as": "page_summary",
+      "transitions": [
+        {
+          "next": "COLLECT"
+        }
+      ]
+    },
+    {
+      "id": "COLLECT",
+      "action_type": "functions",
+      "action_parameters": {
+        "save_to_list": "sections",
+        "functions": {
+          "url": {
+            "function_name": "echo_value",
+            "function_parameters": {
+              "value": "param.cur_url"
+            }
+          },
+          "summary": {
+            "function_name": "echo_value",
+            "function_parameters": {
+              "value": "param.page_summary"
+            }
+          }
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_PAGE"
+        }
+      ]
+    },
+    {
+      "id": "COMPOSE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are the editor of a digest of ${param.topic}. Each entry below is one page: its address and a summary of it, in the order the digest presents them. A summary that reads \"not available\" marks a page that could not be read.\n\nEntries, as JSON:\n${param.sections}\n\nWrite the digest as Markdown. Begin with a level-one heading naming the digest and a paragraph of at most 60 words on what the pages have in common. Then give every entry a level-two heading of your own wording and its summary, and end it with a line \"Source: [address](address)\" carrying its address exactly as given. For a page that could not be read, write that it could not be read under its source line. Use only headings, paragraphs, lists, links, bold and italics. Add nothing the summaries do not say. Answer with the Markdown alone, without a code fence.",
+        "answer": [
+          {
+            "name": "digest_markdown",
+            "description": "The whole digest as Markdown"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_MARKDOWN"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "COMPOSE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "sections_too_large"
+        },
+        {
+          "fail": "digest_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_MARKDOWN",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "write_text_artifact",
+        "function_parameters": {
+          "artifact_name": "digest_md",
+          "text": "param.digest_markdown",
+          "artifact_path": "digest/digest.md",
+          "artifact_description": "The digest as Markdown, composed by the model"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_PDF"
+        },
+        {
+          "fail": "digest_not_written"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_PDF",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "write_pdf_artifact",
+        "function_parameters": {
+          "source_artifact_name": "digest_md",
+          "artifact_name": "digest_pdf",
+          "artifact_path": "digest/digest.pdf",
+          "artifact_description": "The digest as PDF"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "stop": true
+        },
+        {
+          "fail": "digest_pdf_not_written"
+        }
+      ]
+    }
+  ]
+}

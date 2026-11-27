@@ -16,11 +16,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Annotated, Final
 
-from workflow_engine.actions.create_artifact_functions import _write_artifact_text
 from workflow_engine.models.state import ARTIFACT_NOT_FOUND, StateReadOnlyView
 from workflow_engine.output import ActionNodeOutput
 from workflow_engine.registry.function_registry import register_function
 from workflow_engine.validators.functions_validators import not_empty_str_arg_validator
+from workflow_engine_content._artifact_write import write_text_artifact
 
 HTML_TEXT_NO_TAG = "html_text_no_tag"
 HTML_TEXT_EMPTY = "html_text_empty"
@@ -169,6 +169,7 @@ def html_text_to_artifact(
     ] = None,
     artifact_path: Annotated[str | Path | None, "Path to the artifact"] = None,
     artifact_description: Annotated[str | None, "Description of the artifact"] = None,
+    allow_overwrite: Annotated[bool, "Rewrite the artifact this name already registers at the same path"] = False,
 ) -> ActionNodeOutput:
     """Take the visible text out of an HTML page and write it as a text artifact.
 
@@ -186,6 +187,9 @@ def html_text_to_artifact(
     that occurs with no visible text in it 'html_text_empty': an empty text is never written.
     An existing artifact name returns 'artifact_overwritten', a path already backing another
     artifact 'artifact_path_conflict', and an OS error while writing 'html_text_write_error'.
+    With 'allow_overwrite' a node inside a loop rewrites the artifact its name already registers at
+    the same path, one working artifact for every page; an existing name at another path is still
+    refused.
     """
     candidates = DEFAULT_TAGS if tags is None else _normalized_tags(tags)
     if candidates is None:
@@ -220,7 +224,7 @@ def html_text_to_artifact(
             error_msg=f"Tag '{tag}' of artifact '{source_artifact_name}' carries no visible text.",
         )
 
-    return _write_artifact_text(
+    return write_text_artifact(
         artifact_name=artifact_name,
         artifact_path=artifact_path,
         artifact_description=artifact_description
@@ -231,4 +235,5 @@ def html_text_to_artifact(
         state=state,
         write_error_code=HTML_TEXT_WRITE_ERROR,
         output_text=tag,
+        allow_overwrite=allow_overwrite,
     )
