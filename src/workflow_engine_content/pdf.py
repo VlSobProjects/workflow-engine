@@ -30,13 +30,13 @@ try:
     from reportlab.lib.units import mm
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer
     from reportlab.platypus.doctemplate import LayoutError
-except ImportError as e:
+except ImportError as import_error:
     raise WorkflowConfigurationError(
         "Module 'workflow_engine_content.pdf' needs the optional 'pdf' extra of the distribution: "
-        f"install 'workflow-engine[pdf]'. Import failed: {e}"
-    ) from e
+        f"install 'workflow-engine[pdf]'. Import failed: {import_error}"
+    ) from import_error
 
 from workflow_engine.actions.create_artifact_functions import check_artifact
 from workflow_engine.models.state import ARTIFACT_NOT_FOUND, StateReadOnlyView
@@ -111,7 +111,7 @@ def parse_markdown(text: str) -> list[Block]:
 
     def flush_paragraph() -> None:
         if paragraph:
-            blocks.append(TextParagraph(" ".join(line.strip() for line in paragraph)))
+            blocks.append(TextParagraph(" ".join(part.strip() for part in paragraph)))
             paragraph.clear()
 
     while index < len(lines):
@@ -164,8 +164,8 @@ def parse_markdown(text: str) -> list[Block]:
             blocks.append(ListItem(len(list_indents) - 1, item.group(2), item.group(3).strip()))
             continue
 
-        if not paragraph and blocks and isinstance(blocks[-1], ListItem) and _continues_item(lines, index - 1):
-            last = blocks[-1]
+        last = blocks[-1] if blocks else None
+        if not paragraph and isinstance(last, ListItem) and _continues_item(lines, index - 1):
             blocks[-1] = ListItem(last.depth, last.marker, f"{last.text} {line.strip()}")
             continue
 
@@ -195,6 +195,7 @@ def parse_text(text: str) -> list[Block]:
     return blocks
 
 
+# noinspection RegExpRedundantEscape
 _LINK = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)")
 _STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*|(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)")
 _EMPHASIS = re.compile(r"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])|(?<!\w)_(?=\S)(.+?)(?<=\S)_(?!\w)")
@@ -219,7 +220,7 @@ def inline_markup(text: str) -> str:
     return _EMPHASIS.sub(lambda m: f"<i>{m.group(1) or m.group(2)}</i>", marked)
 
 
-_SPACE_RUN = re.compile(r"(?:^ +)| {2,}")
+_SPACE_RUN = re.compile(r"^ +| {2,}")
 
 
 def literal_markup(line: str) -> str:
@@ -281,8 +282,8 @@ def _paragraph(markup: str, plain: str, style: ParagraphStyle, bullet: str | Non
         return Paragraph(escape(plain), style, bulletText=bullet)
 
 
-def _flowables(blocks: list[Block]) -> list[object]:
-    flowables: list[object] = []
+def _flowables(blocks: list[Block]) -> list[Flowable]:
+    flowables: list[Flowable] = []
     for block in blocks:
         match block:
             case Heading(level, text):
