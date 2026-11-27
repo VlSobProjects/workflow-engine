@@ -134,7 +134,8 @@ def _render(pieces: list[tuple[str, str]]) -> str:
 
 
 def _normalized_tags(tags: object) -> tuple[str, ...] | None:
-    if not isinstance(tags, list | tuple) or not tags:
+    # A tuple of types, not 'list | tuple': the IDE narrows 'object' only on the tuple form.
+    if not isinstance(tags, (list, tuple)) or not tags:
         return None
     normalized = []
     for tag in tags:
