@@ -45,13 +45,13 @@ from workflow_engine_content.html_text import (
 PACKAGE_NAME = "workflow_engine_content"
 PACKAGE_FUNCTIONS = ("fetch_url_to_artifact", "html_text_to_artifact")
 
-PAGE = "<html><head><title>T</title></head><body><main><p>Café — “quoted”</p></main></body></html>"
+PAGE = "<html><head><title>T</title></head><body><main><p>Caf\xe9 \u2014 \u201cquoted\u201d</p></main></body></html>"
 
 # path -> (status, headers, body, delay in seconds)
 ROUTES: dict[str, tuple[int, dict[str, str], bytes, float]] = {
     "/page": (200, {"Content-Type": "text/html; charset=utf-8"}, PAGE.encode("utf-8"), 0.0),
-    "/latin": (200, {"Content-Type": "text/html; charset=iso-8859-1"}, "<p>café</p>".encode("latin-1"), 0.0),
-    "/no-charset": (200, {"Content-Type": "text/html"}, "<p>café</p>".encode(), 0.0),
+    "/latin": (200, {"Content-Type": "text/html; charset=iso-8859-1"}, "<p>caf\xe9</p>".encode("latin-1"), 0.0),
+    "/no-charset": (200, {"Content-Type": "text/html"}, "<p>caf\xe9</p>".encode(), 0.0),
     "/bad-bytes": (200, {"Content-Type": "text/html; charset=utf-8"}, b"<p>\xff\xfe\xfa</p>", 0.0),
     "/missing": (404, {"Content-Type": "text/plain"}, b"not here", 0.0),
     "/broken": (500, {"Content-Type": "text/plain"}, b"broken", 0.0),
@@ -176,12 +176,12 @@ class TestFetch:
     def test_the_declared_charset_decodes_the_body_written_as_utf8(self, base_url, build_state, tmp_path):
         fetch_url_to_artifact(url=f"{base_url}/latin", artifact_name="latin", state=build_state())
 
-        assert artifact_text(tmp_path, "latin.html") == "<p>café</p>"
+        assert artifact_text(tmp_path, "latin.html") == "<p>caf\xe9</p>"
 
     def test_a_body_without_a_charset_is_read_as_utf8(self, base_url, build_state, tmp_path):
         fetch_url_to_artifact(url=f"{base_url}/no-charset", artifact_name="plain", state=build_state())
 
-        assert artifact_text(tmp_path, "plain.html") == "<p>café</p>"
+        assert artifact_text(tmp_path, "plain.html") == "<p>caf\xe9</p>"
 
     def test_the_request_names_the_engine_as_its_agent(self, routed_server, build_state):
         fetch_url_to_artifact(url=f"{_url(routed_server)}/page", artifact_name="page", state=build_state())
@@ -318,7 +318,7 @@ class TestHtmlText:
     def test_entities_are_decoded(self):
         assert extract_html_text("<main><p>a &amp; b &mdash; &#8220;c&#8221;</p></main>", ("main",)) == (
             "main",
-            "a & b — “c”",
+            "a & b \u2014 \u201cc\u201d",
         )
 
     def test_tag_names_are_matched_without_regard_to_case(self, build_state, tmp_path):

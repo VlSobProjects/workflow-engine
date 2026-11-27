@@ -82,7 +82,7 @@ def _read_bounded(response: http.client.HTTPResponse, url: str, max_bytes: int) 
         text = body.decode(charset)
     except (UnicodeDecodeError, LookupError) as e:
         raise _FetchFailure(FETCH_BODY_NOT_TEXT, f"The body of '{url}' does not decode as '{charset}': {e}") from e
-    return text.removeprefix("﻿")
+    return text.removeprefix("\ufeff")
 
 
 def _open_once(opener: OpenerDirector, url: str, timeout_seconds: float, max_bytes: int) -> str:

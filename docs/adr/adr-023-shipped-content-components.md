@@ -133,7 +133,42 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 - ADR 022 — the report published beside the deliverable of the demonstration.
 
 ## Implementation notes
-None yet.
+
+- The package is `workflow_engine_content`. Naming it registers `fetch_url_to_artifact` and
+  `html_text_to_artifact`; the PDF component `write_pdf_artifact` lives in
+  `workflow_engine_content.pdf`, named in `external_modules` on its own. Naming only the submodule
+  also imports the package, so the two standard-library components register with it.
+- Fetch: a GET with its own redirect loop instead of the `urllib` handler, which accepts a
+  redirect to `ftp` and counts against fixed limits of its own. The closed set is
+  `fetch_timeout`, `fetch_connection_error`, `fetch_http_status`, `fetch_body_too_large`,
+  `fetch_body_not_text`, `fetch_scheme_refused`, `fetch_too_many_redirects`. The session added two
+  codes to the five of §3 with the owner's approval: a host that cannot be reached, and a body that
+  does not decode in its declared charset. The body is decoded with the charset the response
+  declares, UTF-8 where it declares none, and written as UTF-8. The output text is the address the
+  body finally came from. Defaults: 30 seconds, 5 MiB, 5 redirects. A bound that is not positive is
+  a configuration fault (`FunctionRuntimeError`), not a code of the set.
+- HTML text: one `html.parser` pass collects every candidate tag; block elements end a paragraph,
+  `br` a line, `pre` keeps its whitespace, and `script`, `style`, `noscript`, `template` are
+  dropped with their content. The codes are `html_text_no_tag`, `html_text_empty` (a tag that
+  occurs with no visible text), `html_text_invalid_tags`, `html_text_read_error`,
+  `html_text_write_error`. The output text is the tag that gave the text.
+- Both standard-library components write through the ADR 020 artifact write, so a name or path
+  conflict reads `artifact_overwritten` or `artifact_path_conflict` as for every composed artifact.
+- PDF: the library is reportlab (BSD), the `pdf` extra pinned to `>=5.1,<6`, approved by the owner;
+  the development group installs the extra so the tests run in CI. The font is Noto Sans in four
+  faces under the SIL Open Font License 1.1, shipped with `OFL.txt` in `workflow_engine_content/fonts`.
+  The document is laid out in memory and written only once complete. The subset maps onto reportlab
+  paragraphs: list nesting is the indentation of a paragraph with a bullet, a numbered item keeps
+  the number written, and inline markup that does not nest falls back to the escaped text of its
+  paragraph. The codes are `pdf_invalid_format`, `pdf_read_error`, `pdf_empty`,
+  `pdf_layout_error`, `pdf_write_error`. A `source_format` of `text` keeps every line break and
+  reads no markup.
+- Without the extra, importing the submodule raises `WorkflowConfigurationError` naming
+  `workflow-engine[pdf]`.
+- Test surface: the fetch against a loopback server only (every code, both size checks, the
+  redirect bound, the user agent); the HTML text per rule; the Markdown subset and inline markup
+  per rule; the PDF as written bytes with the font embedded; the load of the package, of the
+  submodule and of the submodule without its library.
 
 ## Change log
 - 2026-11-27: opened as Draft in session `2026-11-27-architecture-2`.
@@ -142,3 +177,6 @@ None yet.
   `main`, `article`, `body`, that the PDF renders a declared Markdown subset in a shipped Unicode
   font, and that a failed fetch has a closed set of codes with a body over its bound failing, never
   truncated; moved to Implementing.
+- 2026-11-27: session `2026-11-27-implementation-1` built the package and recorded the
+  implementation notes: the two fetch codes added to the closed set, the PDF library reportlab
+  and the font Noto Sans with their licences.
