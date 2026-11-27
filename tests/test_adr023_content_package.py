@@ -1,0 +1,384 @@
+"""The content add-on package of ADR 023: fetching a page and the text of an HTML page.
+
+Nothing here reaches a network. The fetch speaks HTTP, so it is tested against HTTP: a scripted server
+on a loopback port answers each path the way the test needs, which is the only way to prove that a
+status, a redirect or a slow answer becomes the error code the graph routes on.
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from workflow_engine.bootstrap.component_loader import ComponentLoader
+from workflow_engine.bootstrap.config_loader import WorkflowEngineConfiguration
+from workflow_engine.exceptions import FunctionRuntimeError
+from workflow_engine.models.state import ActionParameter, StateModel, StateReadOnlyView
+from workflow_engine.output import WorkflowArtifact
+from workflow_engine.registry.function_registry import FUNCTION_REGISTRY
+from workflow_engine_content.fetch import (
+    FETCH_BODY_NOT_TEXT,
+    FETCH_BODY_TOO_LARGE,
+    FETCH_CONNECTION_ERROR,
+    FETCH_HTTP_STATUS,
+    FETCH_SCHEME_REFUSED,
+    FETCH_TIMEOUT,
+    FETCH_TOO_MANY_REDIRECTS,
+    USER_AGENT,
+    fetch_url_to_artifact,
+)
+from workflow_engine_content.html_text import (
+    HTML_TEXT_EMPTY,
+    HTML_TEXT_INVALID_TAGS,
+    HTML_TEXT_NO_TAG,
+    extract_html_text,
+    html_text_to_artifact,
+)
+
+PACKAGE_NAME = "workflow_engine_content"
+PACKAGE_FUNCTIONS = ("fetch_url_to_artifact", "html_text_to_artifact")
+
+PAGE = "<html><head><title>T</title></head><body><main><p>Café — “quoted”</p></main></body></html>"
+
+# path -> (status, headers, body, delay in seconds)
+ROUTES: dict[str, tuple[int, dict[str, str], bytes, float]] = {
+    "/page": (200, {"Content-Type": "text/html; charset=utf-8"}, PAGE.encode("utf-8"), 0.0),
+    "/latin": (200, {"Content-Type": "text/html; charset=iso-8859-1"}, "<p>café</p>".encode("latin-1"), 0.0),
+    "/no-charset": (200, {"Content-Type": "text/html"}, "<p>café</p>".encode(), 0.0),
+    "/bad-bytes": (200, {"Content-Type": "text/html; charset=utf-8"}, b"<p>\xff\xfe\xfa</p>", 0.0),
+    "/missing": (404, {"Content-Type": "text/plain"}, b"not here", 0.0),
+    "/broken": (500, {"Content-Type": "text/plain"}, b"broken", 0.0),
+    "/big": (200, {"Content-Type": "text/plain"}, b"x" * 2048, 0.0),
+    "/slow": (200, {"Content-Type": "text/plain"}, b"late", 1.0),
+    "/to-page": (302, {"Location": "/page"}, b"", 0.0),
+    "/to-to-page": (301, {"Location": "/to-page"}, b"", 0.0),
+    "/loop": (302, {"Location": "/loop"}, b"", 0.0),
+    "/to-ftp": (302, {"Location": "ftp://example.invalid/file"}, b"", 0.0),
+    "/redirect-without-location": (302, {}, b"", 0.0),
+}
+
+
+class _RoutedHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+
+    def do_GET(self) -> None:
+        self.server.user_agents.append(self.headers.get("User-Agent"))
+        status, headers, body, delay = ROUTES[self.path]
+        if delay:
+            time.sleep(delay)
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+class _UndeclaredLengthHandler(_RoutedHandler):
+    """Answer a big body with no Content-Length, so only reading it can find it too large."""
+
+    def do_GET(self) -> None:
+        self.server.user_agents.append(self.headers.get("User-Agent"))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"y" * 4096)
+
+
+def _serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[ThreadingHTTPServer]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.daemon_threads = True
+    server.user_agents = []
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _url(server: ThreadingHTTPServer) -> str:
+    return f"http://127.0.0.1:{server.server_address[1]}"
+
+
+@pytest.fixture
+def routed_server() -> Iterator[ThreadingHTTPServer]:
+    yield from _serve(_RoutedHandler)
+
+
+@pytest.fixture
+def base_url(routed_server) -> str:
+    return _url(routed_server)
+
+
+@pytest.fixture
+def undeclared_length_url() -> Iterator[str]:
+    for server in _serve(_UndeclaredLengthHandler):
+        yield _url(server)
+
+
+@pytest.fixture
+def build_state(tmp_path):
+    def build(artifacts: dict[str, WorkflowArtifact] | None = None) -> StateReadOnlyView:
+        state = StateModel(
+            timestamp=datetime.now(tz=UTC),
+            work_dir=tmp_path,
+            schema_version="1",
+            flow_id="test",
+            session_id="test-session-id",
+            params={"unused": ActionParameter.create(name="unused", value="", source_node_id="test_node_id")},
+            artifacts=artifacts or {},
+            current_node_id="test_node_id",
+        )
+        return StateReadOnlyView.from_state(state)
+
+    return build
+
+
+def html_artifact(tmp_path: Path, html: str, name: str = "page") -> dict[str, WorkflowArtifact]:
+    relative = Path(f"{name}.html")
+    target = tmp_path / "artifacts" / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(html, encoding="utf-8")
+    return {name: WorkflowArtifact(relative, datetime.now(tz=UTC), description="source")}
+
+
+def artifact_text(tmp_path: Path, relative: str) -> str:
+    return (tmp_path / "artifacts" / relative).read_text(encoding="utf-8")
+
+
+class TestFetch:
+    def test_the_body_is_written_to_an_artifact_and_never_to_a_parameter(self, base_url, build_state, tmp_path):
+        result = fetch_url_to_artifact(url=f"{base_url}/page", artifact_name="page", state=build_state())
+
+        assert result.error_code is None
+        assert result.param_writes is None or result.param_writes == {}
+        assert result.artifacts["page"].relative_path == Path("page.html")
+        assert artifact_text(tmp_path, "page.html") == PAGE
+
+    def test_the_output_is_the_address_the_body_finally_came_from(self, base_url, build_state):
+        result = fetch_url_to_artifact(url=f"{base_url}/to-to-page", artifact_name="page", state=build_state())
+
+        assert result.error_code is None
+        assert result.output_text == f"{base_url}/page"
+
+    def test_the_declared_charset_decodes_the_body_written_as_utf8(self, base_url, build_state, tmp_path):
+        fetch_url_to_artifact(url=f"{base_url}/latin", artifact_name="latin", state=build_state())
+
+        assert artifact_text(tmp_path, "latin.html") == "<p>café</p>"
+
+    def test_a_body_without_a_charset_is_read_as_utf8(self, base_url, build_state, tmp_path):
+        fetch_url_to_artifact(url=f"{base_url}/no-charset", artifact_name="plain", state=build_state())
+
+        assert artifact_text(tmp_path, "plain.html") == "<p>café</p>"
+
+    def test_the_request_names_the_engine_as_its_agent(self, routed_server, build_state):
+        fetch_url_to_artifact(url=f"{_url(routed_server)}/page", artifact_name="page", state=build_state())
+
+        assert routed_server.user_agents == [USER_AGENT]
+
+    @pytest.mark.parametrize(
+        ("path", "code"),
+        [
+            ("/missing", FETCH_HTTP_STATUS),
+            ("/broken", FETCH_HTTP_STATUS),
+            ("/redirect-without-location", FETCH_HTTP_STATUS),
+            ("/bad-bytes", FETCH_BODY_NOT_TEXT),
+            ("/to-ftp", FETCH_SCHEME_REFUSED),
+        ],
+    )
+    def test_each_failure_arrives_under_its_own_code(self, base_url, build_state, tmp_path, path, code):
+        result = fetch_url_to_artifact(url=f"{base_url}{path}", artifact_name="page", state=build_state())
+
+        assert result.error_code == code
+        assert result.error_msg
+        assert not result.artifacts
+        assert not (tmp_path / "artifacts" / "page.html").exists()
+
+    def test_a_body_declared_over_its_bound_fails_and_is_never_cut(self, base_url, build_state, tmp_path):
+        result = fetch_url_to_artifact(url=f"{base_url}/big", artifact_name="big", state=build_state(), max_bytes=1024)
+
+        assert result.error_code == FETCH_BODY_TOO_LARGE
+        assert not (tmp_path / "artifacts" / "big.html").exists()
+
+    def test_a_body_over_its_bound_without_a_declared_length_fails(self, undeclared_length_url, build_state):
+        result = fetch_url_to_artifact(
+            url=f"{undeclared_length_url}/any", artifact_name="big", state=build_state(), max_bytes=1024
+        )
+
+        assert result.error_code == FETCH_BODY_TOO_LARGE
+
+    def test_a_body_exactly_at_its_bound_is_accepted(self, base_url, build_state):
+        result = fetch_url_to_artifact(url=f"{base_url}/big", artifact_name="big", state=build_state(), max_bytes=2048)
+
+        assert result.error_code is None
+
+    def test_a_slow_answer_is_a_timeout(self, base_url, build_state):
+        result = fetch_url_to_artifact(
+            url=f"{base_url}/slow", artifact_name="slow", state=build_state(), timeout_seconds=0.2
+        )
+
+        assert result.error_code == FETCH_TIMEOUT
+
+    def test_a_redirect_loop_stops_at_the_bound(self, base_url, build_state):
+        result = fetch_url_to_artifact(url=f"{base_url}/loop", artifact_name="loop", state=build_state())
+
+        assert result.error_code == FETCH_TOO_MANY_REDIRECTS
+
+    def test_the_redirect_bound_counts_the_redirects_followed(self, base_url, build_state):
+        two_redirects = f"{base_url}/to-to-page"
+
+        refused = fetch_url_to_artifact(url=two_redirects, artifact_name="a", state=build_state(), max_redirects=1)
+        accepted = fetch_url_to_artifact(url=two_redirects, artifact_name="b", state=build_state(), max_redirects=2)
+
+        assert refused.error_code == FETCH_TOO_MANY_REDIRECTS
+        assert accepted.error_code is None
+
+    @pytest.mark.parametrize("url", ["file:///etc/hosts", "ftp://example.invalid/file", "data:text/plain,hi"])
+    def test_a_scheme_other_than_http_is_refused_before_any_request(self, build_state, url):
+        result = fetch_url_to_artifact(url=url, artifact_name="page", state=build_state())
+
+        assert result.error_code == FETCH_SCHEME_REFUSED
+
+    def test_a_host_that_cannot_be_reached_is_a_connection_error(self, build_state):
+        with ThreadingHTTPServer(("127.0.0.1", 0), _RoutedHandler) as probe:
+            closed_port = probe.server_address[1]
+
+        result = fetch_url_to_artifact(url=f"http://127.0.0.1:{closed_port}/", artifact_name="p", state=build_state())
+
+        assert result.error_code == FETCH_CONNECTION_ERROR
+
+    def test_an_existing_artifact_name_is_refused(self, base_url, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<p>old</p>", name="page"))
+
+        result = fetch_url_to_artifact(url=f"{base_url}/page", artifact_name="page", state=state)
+
+        assert result.error_code == "artifact_overwritten"
+
+    @pytest.mark.parametrize(
+        "bounds", [{"timeout_seconds": 0}, {"max_bytes": 0}, {"max_redirects": -1}], ids=["timeout", "bytes", "hops"]
+    )
+    def test_a_bound_that_is_not_positive_fails_the_run(self, build_state, bounds):
+        with pytest.raises(FunctionRuntimeError):
+            fetch_url_to_artifact(url="http://127.0.0.1/", artifact_name="page", state=build_state(), **bounds)
+
+
+class TestHtmlText:
+    def test_the_first_listed_tag_that_occurs_gives_the_text(self):
+        html = "<body><nav>Menu</nav><article><p>Story</p></article><main><p>Content</p></main></body>"
+
+        assert extract_html_text(html, ("main", "article", "body")) == ("main", "Content")
+
+    def test_the_default_falls_back_to_the_whole_body(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<html><body><p>One</p><p>Two</p></body></html>"))
+
+        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state)
+
+        assert result.error_code is None
+        assert result.output_text == "body"
+        assert artifact_text(tmp_path, "text.txt") == "One\n\nTwo\n"
+
+    def test_every_occurrence_is_kept_in_document_order_and_a_nested_one_once(self):
+        html = "<body><article>First<article>Inner</article></article><p>between</p><article>Last</article></body>"
+
+        tag, text = extract_html_text(html, ("article",))
+
+        assert tag == "article"
+        assert text == "First\n\nInner\n\nLast"
+
+    def test_scripts_styles_and_markup_are_dropped(self):
+        html = (
+            "<main><style>p{color:red}</style><script>var x = '<p>no</p>';</script>"
+            "<noscript>enable js</noscript><p>Kept <b>bold</b> and <a href='/x'>linked</a>.</p></main>"
+        )
+
+        assert extract_html_text(html, ("main",)) == ("main", "Kept bold and linked.")
+
+    def test_blocks_separate_paragraphs_lines_break_and_whitespace_collapses(self):
+        html = "<main><h1>Title</h1>\n  <p>one\n   two</p><ul><li>a</li><li>b</li></ul><p>x<br>y</p></main>"
+
+        assert extract_html_text(html, ("main",)) == ("main", "Title\n\none two\n\na\n\nb\n\nx\ny")
+
+    def test_pre_keeps_its_whitespace(self):
+        html = "<main><pre>def f():\n    return 1</pre></main>"
+
+        assert extract_html_text(html, ("main",)) == ("main", "def f():\n    return 1")
+
+    def test_entities_are_decoded(self):
+        assert extract_html_text("<main><p>a &amp; b &mdash; &#8220;c&#8221;</p></main>", ("main",)) == (
+            "main",
+            "a & b — “c”",
+        )
+
+    def test_tag_names_are_matched_without_regard_to_case(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<BODY><MAIN><p>Upper</p></MAIN></BODY>"))
+
+        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state, tags=["Main"])
+
+        assert result.output_text == "main"
+        assert artifact_text(tmp_path, "text.txt") == "Upper\n"
+
+    def test_a_list_none_of_whose_tags_occurs_is_an_error(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<div><p>fragment</p></div>"))
+
+        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state)
+
+        assert result.error_code == HTML_TEXT_NO_TAG
+        assert not (tmp_path / "artifacts" / "text.txt").exists()
+
+    def test_a_tag_with_no_visible_text_is_an_error_not_an_empty_text(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<body><main> <script>x()</script> </main></body>"))
+
+        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state)
+
+        assert result.error_code == HTML_TEXT_EMPTY
+        assert not (tmp_path / "artifacts" / "text.txt").exists()
+
+    @pytest.mark.parametrize("tags", [[], ["div.content"], ["#main"], [""], [3], "main"])
+    def test_anything_but_a_list_of_tag_names_is_refused(self, build_state, tmp_path, tags):
+        state = build_state(html_artifact(tmp_path, "<main>x</main>"))
+
+        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state, tags=tags)
+
+        assert result.error_code == HTML_TEXT_INVALID_TAGS
+
+    def test_an_unknown_source_artifact_is_refused(self, build_state):
+        result = html_text_to_artifact(source_artifact_name="absent", artifact_name="text", state=build_state())
+
+        assert result.error_code == "artifact_not_found"
+
+
+class TestItLoadsAsAnExternalModule:
+    def test_the_package_registers_its_functions_only_when_the_configuration_names_it(self) -> None:
+        """The package is a plugin, not a core component: a bare install must not carry it.
+
+        The registration is an import side effect, so proving it takes unregistering the functions and
+        dropping the package from the import cache first - otherwise this test would only observe that
+        the imports at the top of this module ran. See ADR 005.
+        """
+        saved = {name: FUNCTION_REGISTRY.pop(name) for name in PACKAGE_FUNCTIONS if name in FUNCTION_REGISTRY}
+        cached = {name: module for name, module in sys.modules.items() if name.startswith(PACKAGE_NAME)}
+        for name in cached:
+            del sys.modules[name]
+        try:
+            bare = ComponentLoader(WorkflowEngineConfiguration()).load_all()
+            assert not set(PACKAGE_FUNCTIONS) & set(bare["Core components"]["Functions"])
+            assert not any(name.startswith(PACKAGE_NAME) for name in sys.modules)
+
+            configured = ComponentLoader(WorkflowEngineConfiguration(external_modules=(PACKAGE_NAME,))).load_all()
+            assert set(PACKAGE_FUNCTIONS) <= set(configured["External components"]["Functions"])
+            assert not set(PACKAGE_FUNCTIONS) & set(configured["Core components"]["Functions"])
+        finally:
+            FUNCTION_REGISTRY.update(saved)
+            sys.modules.update(cached)
