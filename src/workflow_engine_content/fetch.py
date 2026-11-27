@@ -92,6 +92,7 @@ def _open_once(opener: OpenerDirector, url: str, timeout_seconds: float, max_byt
         with opener.open(request, timeout=timeout_seconds) as response:
             return _read_bounded(response, url, max_bytes)
     except HTTPError:
+        # HTTPError is a URLError: without this clause a redirect would become a connection error.
         raise
     except TimeoutError as e:
         raise _FetchFailure(FETCH_TIMEOUT, f"'{url}' did not answer within {timeout_seconds} seconds.") from e

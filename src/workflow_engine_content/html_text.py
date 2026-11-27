@@ -201,7 +201,7 @@ def html_text_to_artifact(
         )
     source = state.get_artifact_absolute_path(state.get_artifacts()[source_artifact_name])
     try:
-        html = source.read_text(encoding="utf-8")
+        html = source.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as e:
         return ActionNodeOutput(output_text="", error_code=HTML_TEXT_READ_ERROR, error_msg=str(e))
 
