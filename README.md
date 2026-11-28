@@ -514,8 +514,10 @@ and visit has an anchor of its own, so a link can point at one visit of a run.
 Exit codes: `0` success, `2` workflow paused, `3` workflow failed, `4` command-level setup or
 resolution error. A malformed command line is a `4` too: the message and the usage go to stderr, and
 with `--json` stdout still carries one command result with `"command_status": "error"`, so a caller
-that parses stdout never gets usage text instead of a document. Full CLI and artifact contracts:
-`docs/architecture/overview.md`.
+that parses stdout never gets usage text instead of a document. `data` carries `error_code` and
+`error_message` only when `workflow_status` is `failed`, naming the code the workflow failed under; an
+error a transition routed leaves a completed or paused run without them and stays in `errors` and in
+`show-records`. Full CLI and artifact contracts: `docs/architecture/overview.md`.
 
 ## One process per session
 

@@ -89,10 +89,13 @@ class CommandResult:
             "max_nodes_visited": state.max_nodes_visited,
             "nodes_visited": state.nodes_visited,
         }
-        if state.error_code is not None:
-            data["error_code"] = state.error_code
-        if state.error_msg is not None:
-            data["error_message"] = state.error_msg
+        # The state keeps the latest error of any node, a routed one included; the result names it only
+        # for a failed workflow, the meaning the run report and exit code 3 give it.
+        if state.get_workflow_status_code() is WorkflowStatusCode.FAILED:
+            if state.error_code is not None:
+                data["error_code"] = state.error_code
+            if state.error_msg is not None:
+                data["error_message"] = state.error_msg
 
         if full:
             # show-state is the state of the run and nothing else (ADR 018): the artifacts are bounded

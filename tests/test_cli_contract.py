@@ -85,6 +85,102 @@ def build_exception_workflow(root: Path) -> dict[str, object]:
     }
 
 
+def build_routed_error_workflow(root: Path, then: dict[str, object]) -> dict[str, object]:
+    """A copy that fails under `target_folder_not_found`, a code its transition routes to the node `then`."""
+    (root / "source.txt").write_text("payload")
+    return {
+        "schema_version": "1",
+        "flow_id": "cli-contract-routed-error",
+        "start_node_id": "COPY_TO_MISSING_FOLDER",
+        "nodes": [
+            {
+                "id": "COPY_TO_MISSING_FOLDER",
+                "action_type": "function",
+                "action_parameters": {
+                    "function_name": "copy_file",
+                    "function_parameters": {
+                        "path_source": (root / "source.txt").as_posix(),
+                        "path_target": (root / "missing-folder" / "source.txt").as_posix(),
+                    },
+                },
+                "transitions": [{"errors": ["target_folder_not_found"], "next": then["id"]}],
+            },
+            then,
+        ],
+    }
+
+
+ROUTED_TO_STOP = {
+    "id": "REPORT_SKIP",
+    "action_type": "stop",
+    "action_parameters": {"function_name": "echo_value", "function_parameters": {"value": "skipped"}},
+}
+
+ROUTED_TO_ASK = {
+    "id": "ASK_FOLDER",
+    "action_type": "ask",
+    "action_parameters": {
+        "title": "Name a folder",
+        "description": "Waiting for a target folder",
+        "instruction": "The target folder does not exist; name one that does.",
+        "goal": "The copy has somewhere to go.",
+        "answer": [],
+    },
+    "transitions": [{"stop": True}],
+}
+
+
+class TestRunResultErrorCode:
+    """The result names `error_code` and `error_message` only for a failed workflow; the state keeps them."""
+
+    def run_routed(self, tmp_path: Path, create_config, capsys, then: dict[str, object]) -> tuple[int, dict]:
+        workflow_path = tmp_path / "routed_workflow.json"
+        workflow_path.write_text(json.dumps(build_routed_error_workflow(tmp_path, then), indent=2))
+        return run_json_cli(
+            ["run", "--workflow-file", workflow_path.as_posix(), "--config", create_config.as_posix()],
+            capsys,
+        )
+
+    def state_of(self, tmp_path: Path, session_id: str) -> dict[str, object]:
+        path = tmp_path / "json-storage" / session_id / "state.json"
+        return cast(dict[str, object], json.loads(path.read_text(encoding="utf-8")))
+
+    def test_a_completed_run_after_a_routed_error_carries_no_error_code(self, tmp_path: Path, create_config, capsys):
+        code, response = self.run_routed(tmp_path, create_config, capsys, ROUTED_TO_STOP)
+
+        assert code == 0
+        assert response["workflow_status"] == "completed"
+        data = cast(dict, response["data"])
+        assert "error_code" not in data and "error_message" not in data
+        # The routed code stays where the history of the run lives.
+        assert "target_folder_not_found" in cast(dict[str, str], response["errors"])["COPY_TO_MISSING_FOLDER"]
+        assert self.state_of(tmp_path, cast(str, response["session_id"]))["error_code"] == "target_folder_not_found"
+
+    def test_a_paused_run_after_a_routed_error_carries_no_error_code(self, tmp_path: Path, create_config, capsys):
+        code, response = self.run_routed(tmp_path, create_config, capsys, ROUTED_TO_ASK)
+
+        assert code == 2
+        assert response["workflow_status"] == "paused"
+        data = cast(dict, response["data"])
+        assert "error_code" not in data and "error_message" not in data
+        assert self.state_of(tmp_path, cast(str, response["session_id"]))["error_code"] == "target_folder_not_found"
+
+    def test_a_failed_run_carries_its_error_code(self, tmp_path: Path, create_config, capsys):
+        workflow_path = tmp_path / "failing_workflow.json"
+        workflow_path.write_text(json.dumps(build_failing_workflow(tmp_path), indent=2))
+
+        code, response = run_json_cli(
+            ["run", "--workflow-file", workflow_path.as_posix(), "--config", create_config.as_posix()],
+            capsys,
+        )
+
+        assert code == 3
+        assert response["workflow_status"] == "failed"
+        data = cast(dict, response["data"])
+        assert data["error_code"] == "target_folder_not_found"
+        assert data["error_message"]
+
+
 class TestRunCommand:
     """Tests for `run` command."""
 
