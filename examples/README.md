@@ -9,7 +9,7 @@ and each has its own walkthrough beside it.
 | `flatten-copy-tree.json` | Copies every file of a tree into one flat directory and reports what it copied | no | [flatten-copy-tree.md](flatten-copy-tree.md) |
 | `approve-and-copy.json` | Asks for a decision, and copies the file only if the answer approves it | yes | [approve-and-copy.md](approve-and-copy.md) |
 | `reorganize-folder.json` | Audits a folder tree — hashes, duplicate groups, a category per file — and delivers a reorganization plan as prose and as a moves dictionary | no | [reorganize-folder.md](reorganize-folder.md) |
-| `documentation-digest.json` | Fetches a list of public pages, summarizes each with a model, and delivers the summaries edited into one PDF | no | [documentation-digest.md](documentation-digest.md) |
+| `documentation-digest.json` | Fetches a list of public pages, summarizes each with a model, and delivers one PDF of an entry per page under a title and an opening the model writes | no | [documentation-digest.md](documentation-digest.md) |
 
 `folder-inventory-to-csv` ships in three named variants beside the base definition. A variant is a
 run of its own, not a mode of one file, and the three are covered by the one walkthrough of the

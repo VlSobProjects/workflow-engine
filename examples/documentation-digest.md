@@ -5,7 +5,7 @@
 - **Answerers:** none — no step waits for an answer. The operator binds the inputs and starts the
   run; the judgment steps are `llm` nodes the engine calls itself through a configured provider
   adapter, one call per page (more for a page the model reads in parts) and one editor call over
-  every summary. Under `pytest` the pages come from a loopback server and the `fake` adapter answers
+  every entry. Under `pytest` the pages come from a loopback server and the `fake` adapter answers
   with scripted replies, so no test reaches a network.
 - **Input data:** `pages` (`list`) — the addresses of the public pages the digest is made of, in the
   order the digest presents them; `topic` (`str`) — what the pages are about, named in every prompt,
@@ -15,8 +15,8 @@
   refuses a page as `context_overflow`, the text is split into parts, each part summarized, and the
   part summaries merged into the page's summary; the skip path — a page whose address answers with
   an HTTP error, a body over its bound, a body that does not decode, a refused scheme, too many
-  redirects, or HTML with no text in the tags, enters the digest marked "not available" and the run
-  goes on; the retry path — a fetch timeout or a connection error is retried once, and a
+  redirects, or HTML with no text in the tags, enters the digest under its address with the line
+  "This page could not be read." and the run goes on; the retry path — a fetch timeout or a connection error is retried once, and a
   `transient`, `rate_limited`, `timeout` or `llm_answer_invalid` reply retries the calling node
   under its `max_attempts`.
 - **Ends with:** end of workflow with the `digest_pdf` document and its source `digest_md`
@@ -26,15 +26,16 @@
   under `summary_unavailable` or `digest_unavailable` when the model fails otherwise (verified by
   the test suite for `digest_unavailable`); failure under `page_not_fetched`,
   `page_text_not_written`, `page_text_not_read`, `page_text_not_split`, `parts_not_collected`,
-  `digest_not_written` or `digest_pdf_not_written` when the step each code names cannot do its work
+  `entry_not_written`, `digest_not_written` or `digest_pdf_not_written` when the step each code names cannot do its work
   (not verified).
 - **ADRs exercised:** ADR 002, ADR 005, ADR 006, ADR 011, ADR 012, ADR 014, ADR 016, ADR 020,
   ADR 021, ADR 023
 
-Fetches a list of public pages, has a model summarize each and then edit the summaries into one
-document, and delivers that document as a PDF a reader opens without a text editor. Code does what
-can be checked — the fetch with its bounds, the text taken out of the HTML, the split of a page too
-large for the model, the PDF — and the model does the reading and the writing.
+Fetches a list of public pages, has a model summarize each and give it a heading, writes one entry
+per page into a document whose title and opening the model writes last, and delivers that document
+as a PDF a reader opens without a text editor. Code does what can be checked — the fetch with its
+bounds, the text taken out of the HTML, the split of a page too large for the model, every entry and
+its source line, the PDF — and the model does the reading and the writing.
 
 ## Before the first run
 
@@ -70,7 +71,8 @@ workflow-engine run --workflow-file examples/documentation-digest.json --json \
   --input "topic:str=release notes"
 ```
 
-The addresses go on a deque (`INIT_QUEUE`), and per address:
+The addresses go on a deque (`INIT_QUEUE`), `INIT_ENTRIES` starts the parameter `digest_entries`
+as an empty string, and per address:
 
 1. `FETCH` — `fetch_url_to_artifact` writes the body to the working artifact `page_html`, under the
    fetch's bounds of 30 seconds, 5 MiB and 5 redirects. A timeout or a connection error is tried
@@ -79,23 +81,29 @@ The addresses go on a deque (`INIT_QUEUE`), and per address:
    `body` that occurs to the working artifact `page_text`: navigation outside `main` and every
    script, style and tag are gone. A page with none of the tags, or with no text in the one found,
    goes to `SKIP_PAGE`.
-3. `READ_TEXT` puts the text on the bus, and `SUMMARIZE` asks for a summary of at most 150 words.
+3. `READ_TEXT` puts the text on the bus, and `SUMMARIZE` asks, in `format: json`, for
+   `page_title`, a heading of at most ten words, and `page_summary`, a summary of at most 150 words.
 4. On `context_overflow` the text is split into parts of at most 6000 characters
    (`split_text_to_deque`), each part summarized (`SUMMARIZE_CHUNK`), and the part summaries merged
-   into the summary of the page (`SUMMARIZE_PARTS`).
-5. `COLLECT` appends `{url, summary}` to `sections`; a skipped page appends the summary
-   `not available`.
+   into the title and the summary of the page (`SUMMARIZE_PARTS`, the same two answers).
+5. `APPEND_ENTRY` — `render_template_to_param` renders `documentation-digest-entry.tmpl`, the
+   template beside the definition, and appends it to `digest_entries` after an empty line: a
+   level-two heading of `page_title`, the summary, and the line `Source: [address](address)` with
+   the address the run fetched. A skipped page reaches it through `SKIP_PAGE` and `SKIP_TITLE`,
+   with its address as the heading and "This page could not be read." as the summary.
 
-When the deque is empty, `COMPOSE` gives the model every section as JSON and asks for the whole
-digest as Markdown: a title, a paragraph on what the pages share, then a heading, the summary and a
-source link per page. `WRITE_MARKDOWN` writes the reply as it came, and `WRITE_PDF` renders it in
-the shipped Noto Sans, so typographic quotes, dashes and non-Latin text print as written.
+When the deque is empty, `COMPOSE` gives the model the entries as they will be printed and asks, in
+`format: json`, for `digest_title` and `digest_intro`, a paragraph of at most 60 words on what the
+pages share. `WRITE_MARKDOWN` assembles the document with `render_template_to_artifact` from
+`documentation-digest.tmpl` — the title as a level-one heading, the opening, then the entries — and
+`WRITE_PDF` renders it in the shipped Noto Sans, so typographic quotes, dashes and non-Latin text
+print as written.
 
 The deliverables:
 
 - `digest_pdf` (`digest/digest.pdf`) — the digest a reader opens.
-- `digest_md` (`digest/digest.md`) — the same text as the model wrote it, the place to check what
-  it did with the source links.
+- `digest_md` (`digest/digest.md`) — the same text as Markdown: the model's title and opening, and
+  the entries as the engine wrote them.
 
 ## One working artifact per page
 
@@ -108,13 +116,16 @@ facts of every call — `show-records` reads them back.
 
 ## What the model is trusted with, and what it is not
 
-The editor step is the one place where the model shapes the document: its headings, its order of
-words, and whether every source line carries its address as given. Code does not check the
-Markdown it writes. The PDF renders a declared Markdown subset — headings, paragraphs, lists,
-links, bold and italics — and writes anything else as its text, so a reply outside the subset
-degrades to plain text rather than failing. A page that could not be read is told to the model as
-`not available`, never by the reason it failed: the reason stays in the journal and the records,
-where an error message may name a host the published document should not.
+The model writes words, never the structure that carries them. Each summary node answers the
+heading and the summary of its page; the engine places them under the heading levels, in the order
+of the input, and writes every source line from the address it fetched, so no reply can drop an
+entry or rewrite a link target. The editor step writes only the title and the opening paragraph.
+Code does not check the Markdown inside the words: the PDF renders a declared Markdown subset —
+headings, paragraphs, lists, links, bold and italics — and writes anything else as its text, so a
+reply outside the subset degrades to plain text rather than failing. A page that could not be read
+enters the digest as "This page could not be read.", never by the reason it failed: the reason
+stays in the journal and the records, where an error message may name a host the published
+document should not.
 
 ## Variant: the headings first
 
@@ -127,14 +138,15 @@ and lets the model choose what to read the page for:
 | `HEADINGS` | `html_text_to_artifact` with `tags: ["h2"]` writes the headings of the page, one per paragraph, to the working artifact `page_headings` |
 | `READ_HEADINGS` | Reads them onto the bus |
 | `PLAN` | An `llm` call answers with the headings of at most eight sections that matter to `topic`, or `IRRELEVANT` when none does |
-| `SKIP_IRRELEVANT` | A page answered `IRRELEVANT` enters the digest marked "not relevant to the topic", and its text is never taken |
+| `SKIP_IRRELEVANT` | A page answered `IRRELEVANT` enters the digest under its address with the line "This page was left out as not relevant to the topic.", and its text is never taken |
 | `NO_HEADINGS` | A page with no `h2`, or headings the model refuses as too large, is read for "the whole page" |
 
 The chosen headings are named in the prompts of `SUMMARIZE` and `SUMMARIZE_CHUNK`, which leave out
 the rest of the page, and a part that holds none of them is summarized as "nothing relevant" and
 ignored by `SUMMARIZE_PARTS`. `EXTRACT` lists `pre` after `main`, `article` and `body`, so a legacy
 page that is a bare `pre` fragment with no `body` — the older RFC pages — is read rather than
-skipped.
+skipped. The entries, the editor's two answers and the assembled document are those of the base
+definition, from the same two templates.
 
 What the variant buys and what it does not:
 
@@ -150,12 +162,15 @@ What the variant buys and what it does not:
 
 `tests/test_adr023_digest_example.py` runs the shipped definition end to end on the `fake` adapter
 against a loopback server: one page summarized at once, one refused as too large and summarized in
-two parts, and one answering 404 and marked `not available`, all three reaching the editor in
-order; the Markdown and the PDF delivered; the model given the text of `main` without the
-navigation or the markup; the two working artifacts serving every page; and the run failing under
-`digest_unavailable` with no document when the editor call fails. The headings-first variant runs
-the same way over four pages: one read for the section the plan chose, its prompt carrying the
-headings and not the text; a bare `pre` page with no headings read whole; one answered `IRRELEVANT`
-and left out without a summary call; and one answering 404 — all four reaching the editor in order,
-with the Markdown and the PDF delivered. A live run against a real model and real pages is not part
+two parts, and one answering 404 and marked as not read, all three entries reaching the editor in
+order; the Markdown assembled exactly from the model's title, opening, headings and summaries and the
+engine's source lines, and the PDF delivered; a source line the editor's answer cannot change; the
+model given the text of `main` without the navigation or the markup; the two working artifacts
+serving every page; and the run failing under `digest_unavailable` with no document when the editor
+call fails. The headings-first variant runs the same way over four pages: one read for the section
+the plan chose, its prompt carrying the headings and not the text; a bare `pre` page with no headings
+read whole; one answered `IRRELEVANT` and left out without a summary call; and one answering 404 —
+all four entries reaching the editor in order, with the Markdown assembled exactly and the PDF
+delivered. The function `render_template_to_param` itself is covered rule by rule in
+`tests/test_adr020_output_functions.py`. A live run against a real model and real pages is not part
 of the suite.

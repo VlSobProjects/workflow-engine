@@ -6,7 +6,9 @@ adapter, so the run reaches no network. One run covers the three ways a page rea
 and summarized at once, refused by the model as too large and summarized part by part, and skipped
 because its address answers with an error. The headings-first variant is run the same way over the
 four ways it adds or changes: the sections chosen from the headings, a page with no headings read
-whole, a page left out as off the topic, and a page skipped on an error.
+whole, a page left out as off the topic, and a page skipped on an error. In both, every entry and its
+source line is written by the engine from the entry template, and the editor writes only the title and
+the opening paragraph.
 """
 
 import json
@@ -49,15 +51,29 @@ PAGES = {
 OVERFLOW = {"error": "context_overflow", "message": "exceeds the available context size"}
 NO_SUCH_MODEL = {"error": "permanent", "message": "no such model"}
 
-DIGEST = "# A digest\n\nTwo releases.\n\n## Release one\n\nThe first release.\n\nSource: [one](one)\n"
+
+def page_reply(title: str, summary: str) -> str:
+    return json.dumps({"page_title": title, "page_summary": summary})
+
+
+EDITOR_REPLY = json.dumps({"digest_title": "A digest", "digest_intro": "Two releases."})
 REPLIES: list[object] = [
-    "The first release.",
+    page_reply("Release one", "The first release."),
     OVERFLOW,
     "A part of A.",
     "A part of B.",
-    "A release of A and B.",
-    DIGEST,
+    page_reply("Releases A and B", "A release of A and B."),
+    EDITOR_REPLY,
 ]
+
+
+def entry(url: str, title: str, summary: str) -> str:
+    """One entry as the engine writes it from the template beside the definition."""
+    return f"## {title}\n\n{summary}\n\nSource: [{url}]({url})"
+
+
+def digest_of(*entries: str) -> str:
+    return "# A digest\n\nTwo releases.\n\n" + "\n\n".join(entries) + "\n"
 
 
 class _PageHandler(BaseHTTPRequestHandler):
@@ -145,29 +161,41 @@ def called_nodes(workspace: dict[str, str], response: dict[str, object]) -> list
     ]
 
 
-class TestDocumentationDigest:
-    def test_the_run_delivers_the_composed_markdown_and_its_pdf(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, list(REPLIES))
+def editor_entries(response: dict[str, object]) -> str:
+    """The entries the editor was given, cut out of its recorded prompt."""
+    prompt = text_of(response, "COMPOSE.prompt.1.1")
+    return prompt.split("Entries:\n")[1].split("\n\nWrite the title of the digest")[0]
 
-        code, response = run_digest(workspace, [f"{site}/one", f"{site}/two", f"{site}/missing"], capsys)
+
+class TestDocumentationDigest:
+    def test_the_run_delivers_the_assembled_markdown_and_its_pdf(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, list(REPLIES))
+        one, two, missing = f"{site}/one", f"{site}/two", f"{site}/missing"
+
+        code, response = run_digest(workspace, [one, two, missing], capsys)
 
         assert code == 0, response
         assert response["workflow_status"] == "completed"
-        assert text_of(response, "digest_md") == DIGEST
+        assert text_of(response, "digest_md") == digest_of(
+            entry(one, "Release one", "The first release."),
+            entry(two, "Releases A and B", "A release of A and B."),
+            entry(missing, missing, "This page could not be read."),
+        )
         assert Path(artifacts_of(response)["digest_pdf"]["path"]).read_bytes().startswith(b"%PDF-")
 
-    def test_every_page_reaches_the_editor_summarized_split_or_marked_not_available(self, site, tmp_path, capsys):
+    def test_every_page_reaches_the_editor_summarized_split_or_marked_not_read(self, site, tmp_path, capsys):
         workspace = build_workspace(tmp_path, list(REPLIES))
         one, two, missing = f"{site}/one", f"{site}/two", f"{site}/missing"
 
         _, response = run_digest(workspace, [one, two, missing], capsys)
 
-        sections = json.loads(text_of(response, "COMPOSE.prompt.1.1").split("Entries, as JSON:\n")[1].split("\n\n")[0])
-        assert sections == [
-            {"url": one, "summary": "The first release."},
-            {"url": two, "summary": "A release of A and B."},
-            {"url": missing, "summary": "not available"},
-        ]
+        assert editor_entries(response) == "\n\n".join(
+            [
+                entry(one, "Release one", "The first release."),
+                entry(two, "Releases A and B", "A release of A and B."),
+                entry(missing, missing, "This page could not be read."),
+            ]
+        )
         assert called_nodes(workspace, response) == [
             "SUMMARIZE",
             "SUMMARIZE",
@@ -196,8 +224,19 @@ class TestDocumentationDigest:
         assert own == ["digest_md", "digest_pdf", "page_html", "page_text"]
         assert "B" * 100 in text_of(response, "page_text")
 
+    def test_the_source_lines_are_the_engine_s_whatever_the_editor_answers(self, site, tmp_path, capsys):
+        editor = json.dumps({"digest_title": "A digest", "digest_intro": "Two releases, see [x](https://x)."})
+        workspace = build_workspace(tmp_path, [page_reply("Release one", "The first release."), editor])
+        one = f"{site}/one"
+
+        code, response = run_digest(workspace, [one], capsys)
+
+        assert code == 0, response
+        opening = "# A digest\n\nTwo releases, see [x](https://x).\n\n"
+        assert text_of(response, "digest_md") == opening + entry(one, "Release one", "The first release.") + "\n"
+
     def test_a_digest_the_model_cannot_compose_fails_the_run_and_writes_no_document(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, ["The first release.", NO_SUCH_MODEL])
+        workspace = build_workspace(tmp_path, [page_reply("Release one", "The first release."), NO_SUCH_MODEL])
 
         code, response = run_digest(workspace, [f"{site}/one"], capsys)
 
@@ -209,37 +248,41 @@ class TestDocumentationDigest:
 
 HEADINGS_REPLIES: list[object] = [
     "New features",
-    "A faster parser.",
-    "The legacy text.",
+    page_reply("New features", "A faster parser."),
+    page_reply("Request for Comments 1", "The legacy text."),
     "IRRELEVANT",
-    DIGEST,
+    EDITOR_REPLY,
 ]
 
 
+def headings_first_entries(site: str) -> list[str]:
+    sections, legacy, off, missing = (f"{site}/{name}" for name in ("sections", "legacy", "off", "missing"))
+    return [
+        entry(sections, "New features", "A faster parser."),
+        entry(legacy, "Request for Comments 1", "The legacy text."),
+        entry(off, off, "This page was left out as not relevant to the topic."),
+        entry(missing, missing, "This page could not be read."),
+    ]
+
+
 class TestDocumentationDigestHeadingsFirst:
-    def test_the_run_delivers_the_composed_markdown_and_its_pdf(self, site, tmp_path, capsys):
+    def test_the_run_delivers_the_assembled_markdown_and_its_pdf(self, site, tmp_path, capsys):
         workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
         pages = [f"{site}/sections", f"{site}/legacy", f"{site}/off", f"{site}/missing"]
 
         code, response = run_digest(workspace, pages, capsys, HEADINGS_FIRST)
 
         assert code == 0, response
-        assert text_of(response, "digest_md") == DIGEST
+        assert text_of(response, "digest_md") == digest_of(*headings_first_entries(site))
         assert Path(artifacts_of(response)["digest_pdf"]["path"]).read_bytes().startswith(b"%PDF-")
 
-    def test_every_page_reaches_the_editor_focused_read_whole_left_out_or_not_available(self, site, tmp_path, capsys):
+    def test_every_page_reaches_the_editor_focused_read_whole_left_out_or_not_read(self, site, tmp_path, capsys):
         workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
-        sections, legacy, off, missing = (f"{site}/{name}" for name in ("sections", "legacy", "off", "missing"))
+        pages = [f"{site}/sections", f"{site}/legacy", f"{site}/off", f"{site}/missing"]
 
-        _, response = run_digest(workspace, [sections, legacy, off, missing], capsys, HEADINGS_FIRST)
+        _, response = run_digest(workspace, pages, capsys, HEADINGS_FIRST)
 
-        entries = json.loads(text_of(response, "COMPOSE.prompt.1.1").split("Entries, as JSON:\n")[1].split("\n\n")[0])
-        assert entries == [
-            {"url": sections, "summary": "A faster parser."},
-            {"url": legacy, "summary": "The legacy text."},
-            {"url": off, "summary": "not relevant to the topic"},
-            {"url": missing, "summary": "not available"},
-        ]
+        assert editor_entries(response) == "\n\n".join(headings_first_entries(site))
         assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "SUMMARIZE", "PLAN", "COMPOSE"]
 
     def test_the_plan_reads_the_headings_and_the_summary_its_chosen_sections(self, site, tmp_path, capsys):

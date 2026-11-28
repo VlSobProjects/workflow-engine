@@ -33,17 +33,18 @@
       },
       "transitions": [
         {
-          "next": "INIT_SECTIONS"
+          "next": "INIT_ENTRIES"
         }
       ]
     },
     {
-      "id": "INIT_SECTIONS",
+      "id": "INIT_ENTRIES",
       "action_type": "function",
       "action_parameters": {
-        "function_name": "init_list_param",
+        "function_name": "render_template_to_param",
         "function_parameters": {
-          "param_name": "sections"
+          "param_name": "digest_entries",
+          "template_text": ""
         }
       },
       "transitions": [
@@ -254,13 +255,13 @@
       "action_parameters": {
         "function_name": "echo_value",
         "function_parameters": {
-          "value": "not relevant to the topic"
+          "value": "This page was left out as not relevant to the topic."
         }
       },
       "save_as": "page_summary",
       "transitions": [
         {
-          "next": "COLLECT"
+          "next": "SKIP_TITLE"
         }
       ]
     },
@@ -328,14 +329,18 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nFocus on these sections of the page and leave out the rest:\n${param.focus}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nFocus on these sections of the page and leave out the rest:\n${param.focus}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
+          {
+            "name": "page_title",
+            "description": "A heading for the page's entry in the digest, at most ten words"
+          },
           {
             "name": "page_summary",
             "description": "A summary of the page of at most 150 words"
           }
         ],
-        "format": "text",
+        "format": "json",
         "record": true
       },
       "max_attempts": 3,
@@ -344,7 +349,7 @@
           "guard": {
             "no_error": true
           },
-          "next": "COLLECT"
+          "next": "APPEND_ENTRY"
         },
         {
           "errors": [
@@ -502,14 +507,18 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order:\n${param.part_summaries}\n\nIgnore the parts that read \"nothing relevant\". Merge the rest into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer with the summary alone, without a preamble.",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order:\n${param.part_summaries}\n\nIgnore the parts that read \"nothing relevant\". Merge the rest into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
+          {
+            "name": "page_title",
+            "description": "A heading for the page's entry in the digest, at most ten words"
+          },
           {
             "name": "page_summary",
             "description": "A summary of the whole page of at most 150 words"
           }
         ],
-        "format": "text",
+        "format": "json",
         "record": true
       },
       "max_attempts": 3,
@@ -518,7 +527,7 @@
           "guard": {
             "no_error": true
           },
-          "next": "COLLECT"
+          "next": "APPEND_ENTRY"
         },
         {
           "errors": [
@@ -547,39 +556,53 @@
       "action_parameters": {
         "function_name": "echo_value",
         "function_parameters": {
-          "value": "not available"
+          "value": "This page could not be read."
         }
       },
       "save_as": "page_summary",
       "transitions": [
         {
-          "next": "COLLECT"
+          "next": "SKIP_TITLE"
         }
       ]
     },
     {
-      "id": "COLLECT",
-      "action_type": "functions",
+      "id": "SKIP_TITLE",
+      "action_type": "function",
       "action_parameters": {
-        "save_to_list": "sections",
-        "functions": {
-          "url": {
-            "function_name": "echo_value",
-            "function_parameters": {
-              "value": "param.cur_url"
-            }
-          },
-          "summary": {
-            "function_name": "echo_value",
-            "function_parameters": {
-              "value": "param.page_summary"
-            }
-          }
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.cur_url"
+        }
+      },
+      "save_as": "page_title",
+      "transitions": [
+        {
+          "next": "APPEND_ENTRY"
+        }
+      ]
+    },
+    {
+      "id": "APPEND_ENTRY",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "digest_entries",
+          "template_path": "documentation-digest-entry.tmpl",
+          "mode": "append",
+          "separator": "\n\n"
         }
       },
       "transitions": [
         {
+          "guard": {
+            "no_error": true
+          },
           "next": "POP_PAGE"
+        },
+        {
+          "fail": "entry_not_written"
         }
       ]
     },
@@ -588,14 +611,18 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are the editor of a digest of ${param.topic}. Each entry below is one page: its address and a summary of it, in the order the digest presents them. A summary that reads \"not available\" marks a page that could not be read, and \"not relevant to the topic\" a page left out as off the topic.\n\nEntries, as JSON:\n${param.sections}\n\nWrite the digest as Markdown. Begin with a level-one heading naming the digest and a paragraph of at most 60 words on what the pages have in common. Then give every entry a level-two heading of your own wording and its summary, and end it with a line \"Source: [address](address)\" carrying its address exactly as given. For a page that could not be read or was left out, write that in one sentence under its source line. Use only headings, paragraphs, lists, links, bold and italics. Add nothing the summaries do not say. Answer with the Markdown alone, without a code fence.",
+        "prompt": "You are the editor of a digest of ${param.topic}. Below are its entries in Markdown, in the order the digest presents them: each is one page, with a heading, a summary and its source line. An entry that reads \"This page could not be read.\" marks a page that could not be read, and one that reads \"This page was left out as not relevant to the topic.\" a page left out as off the topic.\n\nEntries:\n${param.digest_entries}\n\nWrite the title of the digest and an opening paragraph of at most 60 words on what the pages have in common. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
-            "name": "digest_markdown",
-            "description": "The whole digest as Markdown"
+            "name": "digest_title",
+            "description": "The title of the digest, as plain text"
+          },
+          {
+            "name": "digest_intro",
+            "description": "The opening paragraph of the digest, at most 60 words"
           }
         ],
-        "format": "text",
+        "format": "json",
         "record": true
       },
       "max_attempts": 3,
@@ -631,12 +658,12 @@
       "id": "WRITE_MARKDOWN",
       "action_type": "function",
       "action_parameters": {
-        "function_name": "write_text_artifact",
+        "function_name": "render_template_to_artifact",
         "function_parameters": {
           "artifact_name": "digest_md",
-          "text": "param.digest_markdown",
+          "template_path": "documentation-digest.tmpl",
           "artifact_path": "digest/digest.md",
-          "artifact_description": "The digest as Markdown, composed by the model"
+          "artifact_description": "The digest as Markdown: the title and opening by the model, the entries by the engine"
         }
       },
       "transitions": [

@@ -320,10 +320,13 @@ value.
 Composing what an artifact holds is the work of registered functions, not of a document model
 (ADR 020): `dict_list_to_pretty_table` writes one table, `dict_list_to_grouped_tables` writes a
 table per group under its heading, `write_text_artifact` writes a text value as it stands, and
-`render_template_to_artifact` renders an authored template file against the state. A template
-substitutes references and never iterates, so a shape that needs iteration is a function.
-The template path is absolute or relative to the workflow definition file, whose directory the
-state records when the session is created.
+`render_template_to_artifact` renders an authored template file against the state.
+`render_template_to_param` renders a template file or template text written inline in the
+definition into a string parameter, set or appended after a separator, so a loop in the graph can
+build a document one entry per pass and an artifact template assemble it at the end; appending
+never creates the parameter. A template substitutes references and never iterates, so a shape that
+needs iteration is a function or a loop of the graph. The template path is absolute or relative to
+the workflow definition file, whose directory the state records when the session is created.
 
 On `workflow_completed`, when an export destination is known (`--export-dir` CLI option or
 `export_dir` config, highest wins), the engine copies each declared deliverable to that directory.

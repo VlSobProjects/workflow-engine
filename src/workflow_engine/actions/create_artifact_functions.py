@@ -5,14 +5,15 @@ from typing import Annotated
 
 from prettytable import PrettyTable
 
-from workflow_engine.exceptions import ActionConfigurationError
+from workflow_engine.collection_param_handlers import PARAM_TYPE_MISMATCH, WriteParamMode
+from workflow_engine.exceptions import ActionConfigurationError, FunctionRuntimeError
 from workflow_engine.models.state import (
     ARTIFACT_NOT_FOUND,
     ARTIFACT_OVERWRITE,
     ARTIFACT_PATH_CONFLICT,
     StateReadOnlyView,
 )
-from workflow_engine.output import ActionNodeOutput, WorkflowArtifact
+from workflow_engine.output import ActionNodeOutput, ParamWrite, WorkflowArtifact
 from workflow_engine.registry.function_registry import register_function
 from workflow_engine.text_interpolation import is_template_text, resolve_template_text, validate_template_text
 from workflow_engine.tools import render_value_as_text
@@ -29,6 +30,11 @@ TEMPLATE_NOT_FOUND = "template_not_found"
 TEMPLATE_READ_ERROR = "template_read_error"
 TEMPLATE_MALFORMED = "template_malformed"
 TEMPLATE_WRITE_ERROR = "template_write_error"
+TEMPLATE_SOURCE_INVALID = "template_source_invalid"
+PARAM_NOT_FOUND = "param_not_found"
+RENDER_MODE_SET = "set"
+RENDER_MODE_APPEND = "append"
+RENDER_MODES = (RENDER_MODE_SET, RENDER_MODE_APPEND)
 
 
 def check_artifact(artifact_name: str, relative_path: Path, state: StateReadOnlyView) -> ActionNodeOutput | None:
@@ -328,6 +334,52 @@ def write_text_artifact(
     )
 
 
+def _load_template_file(template_path: str, state: StateReadOnlyView) -> tuple[Path, str] | ActionNodeOutput:
+    """Read an authored template file, resolved as ADR 020 §3 resolves it, or the error of the read.
+
+    The two template functions share it, so a template file reaches an artifact and a parameter by
+    one resolution and under the same codes.
+    """
+    resolved_template = state.resolve_authored_path(template_path)
+    if resolved_template is None:
+        return ActionNodeOutput(
+            output_text="",
+            error_code=TEMPLATE_PATH_UNRESOLVED,
+            error_msg=(
+                f"Relative template path '{template_path}' cannot be resolved: this session does not "
+                "record the directory of its workflow definition. Use an absolute path."
+            ),
+        )
+    if not resolved_template.is_file():
+        return ActionNodeOutput(
+            output_text="",
+            error_code=TEMPLATE_NOT_FOUND,
+            error_msg=f"Template file not found: {resolved_template.as_posix()}",
+        )
+    try:
+        content = resolved_template.read_text(encoding="utf-8-sig")
+    except OSError as e:
+        return ActionNodeOutput(output_text="", error_code=TEMPLATE_READ_ERROR, error_msg=str(e))
+    return resolved_template, content
+
+
+def _render_template_text(
+    function_name: str, source_name: str, content: str, state: StateReadOnlyView
+) -> str | ActionNodeOutput:
+    """Substitute the references of template text against the state, as ADR 016 defines them.
+
+    Text carrying no '$' is returned as it stands. A malformed placeholder is the routable
+    'template_malformed'; an unresolved reference raises, which fails the run at the calling node.
+    """
+    if not is_template_text(content):
+        return content
+    try:
+        validate_template_text(function_name, source_name, content)
+    except ActionConfigurationError as e:
+        return ActionNodeOutput(output_text="", error_code=TEMPLATE_MALFORMED, error_msg=str(e))
+    return resolve_template_text(state, content)
+
+
 @register_function(
     decorators=[not_empty_str_arg_validator({"artifact_name": 0, "template_path": 1})],
     summary="Render an authored template file into an artifact",
@@ -356,33 +408,13 @@ def render_template_to_artifact(
     path already backing another artifact returns 'artifact_path_conflict'.
     On an OS error while writing returns error_code 'template_write_error'.
     """
-    resolved_template = state.resolve_authored_path(template_path)
-    if resolved_template is None:
-        return ActionNodeOutput(
-            output_text="",
-            error_code=TEMPLATE_PATH_UNRESOLVED,
-            error_msg=(
-                f"Relative template path '{template_path}' cannot be resolved: this session does not "
-                "record the directory of its workflow definition. Use an absolute path."
-            ),
-        )
-    if not resolved_template.is_file():
-        return ActionNodeOutput(
-            output_text="",
-            error_code=TEMPLATE_NOT_FOUND,
-            error_msg=f"Template file not found: {resolved_template.as_posix()}",
-        )
-    try:
-        content = resolved_template.read_text(encoding="utf-8-sig")
-    except OSError as e:
-        return ActionNodeOutput(output_text="", error_code=TEMPLATE_READ_ERROR, error_msg=str(e))
-
-    if is_template_text(content):
-        try:
-            validate_template_text("render_template_to_artifact", resolved_template.name, content)
-        except ActionConfigurationError as e:
-            return ActionNodeOutput(output_text="", error_code=TEMPLATE_MALFORMED, error_msg=str(e))
-        content = resolve_template_text(state, content)
+    loaded = _load_template_file(template_path, state)
+    if isinstance(loaded, ActionNodeOutput):
+        return loaded
+    resolved_template, content = loaded
+    rendered = _render_template_text("render_template_to_artifact", resolved_template.name, content, state)
+    if isinstance(rendered, ActionNodeOutput):
+        return rendered
 
     return _write_artifact_text(
         artifact_name=artifact_name,
@@ -391,8 +423,99 @@ def render_template_to_artifact(
         if artifact_description
         else f"Rendered from template '{resolved_template.name}'",
         default_name=artifact_name + resolved_template.suffix,
-        content=content,
+        content=rendered,
         state=state,
         write_error_code=TEMPLATE_WRITE_ERROR,
         output_text="template_rendered",
+    )
+
+
+@register_function(
+    decorators=[not_empty_str_arg_validator({"param_name": 0})],
+    summary="Render template text into a string parameter, set or appended",
+)
+def render_template_to_param(
+    param_name: Annotated[str, "Name of the string parameter the rendered text is written to"],
+    state: Annotated[StateReadOnlyView, "Read-only state view used to resolve references and read the parameter"],
+    template_path: Annotated[
+        str | None, "Path of the template file: absolute, or relative to the workflow definition"
+    ] = None,
+    template_text: Annotated[
+        str | None, "The template inline; a whole value starting 'param.'/'output.'/'artifact.' is a reference"
+    ] = None,
+    mode: Annotated[str, "'set' (default) writes the rendered text, 'append' adds it to the existing string"] = "set",
+    separator: Annotated[
+        str, "Text put before the appended text when the existing string is not empty; empty by default"
+    ] = "",
+) -> ActionNodeOutput:
+    """Render template text against the state and write the result into a string parameter.
+
+    The template comes from exactly one source: a file named by 'template_path', resolved as
+    'render_template_to_artifact' resolves it, or 'template_text' written in the definition. It is
+    template text in the sense of ADR 016: '${param.<name>}', '${output.<node_id>}' and
+    '${artifact.<logical_name>}' are replaced by their values, a collection as compact JSON, '$$'
+    writes a literal '$', and nothing else is interpreted; text carrying no '$' is used as it
+    stands. Inline 'template_text' and 'separator' are node parameters first: a whole value that
+    starts with 'param.', 'output.' or 'artifact.' is resolved as a reference before rendering, as
+    for every function parameter, and fails the run when it does not resolve, so literal text of
+    that shape belongs in a template file. A template never iterates: a loop that builds a document
+    one entry per pass stays in the graph and appends here once per pass.
+    'set' writes the rendered text, replacing any value the parameter holds, because a node that
+    renders lives inside a loop by construction. 'append' adds it to the string the parameter holds,
+    'separator' first when that string is not empty, and never creates the parameter: a missing one
+    returns error_code 'param_not_found', and one that is not a string 'param_type_mismatch'.
+    The output text is the rendered text.
+    A source given not exactly once returns error_code 'template_source_invalid'. A relative path
+    that cannot be resolved returns 'template_path_unresolved', a missing file 'template_not_found'
+    and an unreadable one 'template_read_error'. A malformed placeholder returns
+    'template_malformed'; a reference that does not resolve fails the run at this node, as an
+    unresolved reference does anywhere else. A mode other than 'set' or 'append' fails the run.
+    """
+    if mode not in RENDER_MODES:
+        raise FunctionRuntimeError(
+            function_name="render_template_to_param",
+            message=f"mode: '{mode}' is not one of {', '.join(repr(name) for name in RENDER_MODES)}",
+        )
+    if (template_path is None) == (template_text is None):
+        given = "both" if template_path is not None else "neither"
+        return ActionNodeOutput(
+            output_text="",
+            error_code=TEMPLATE_SOURCE_INVALID,
+            error_msg=f"Exactly one of 'template_path' and 'template_text' must be given, got {given}.",
+        )
+
+    existing: str | None = None
+    if mode == RENDER_MODE_APPEND:
+        current = state.get_param(param_name)
+        if current is None:
+            return ActionNodeOutput(
+                output_text="",
+                error_code=PARAM_NOT_FOUND,
+                error_msg=f"Parameter '{param_name}' not found in state; create it as a string before appending.",
+            )
+        if not isinstance(current, str):
+            return ActionNodeOutput(
+                output_text="",
+                error_code=PARAM_TYPE_MISMATCH,
+                error_msg=f"Parameter '{param_name}' holds {type(current).__name__}, not a string.",
+            )
+        existing = current
+
+    if template_path is not None:
+        loaded = _load_template_file(template_path, state)
+        if isinstance(loaded, ActionNodeOutput):
+            return loaded
+        resolved_template, content = loaded
+        source_name = resolved_template.name
+    else:
+        content = template_text
+        source_name = "template_text"
+    rendered = _render_template_text("render_template_to_param", source_name, content, state)
+    if isinstance(rendered, ActionNodeOutput):
+        return rendered
+
+    value = f"{existing}{separator}{rendered}" if existing else rendered
+    return ActionNodeOutput(
+        output_text=rendered,
+        param_writes={param_name: ParamWrite(mode=WriteParamMode.SET, value=value, allow_overwrite=True)},
     )

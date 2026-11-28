@@ -193,6 +193,13 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   reads no markup.
 - Without the extra, importing the submodule raises `WorkflowConfigurationError` naming
   `workflow-engine[pdf]`.
+- The documentation-digest example and its headings-first variant write the entries of the digest
+  with the core function `render_template_to_param`, which belongs to ADR 020, not to this package:
+  a summary node answers `page_title` and `page_summary` in `format: json`, every page — summarized,
+  skipped or left out — appends one entry rendered from `documentation-digest-entry.tmpl` beside the
+  definitions, its source line carrying the address the run fetched, and the editor model answers
+  only the title and the opening paragraph, assembled with the entries by
+  `render_template_to_artifact` from `documentation-digest.tmpl`.
 - Test surface: the fetch against a loopback server only (every code, both size checks, the
   redirect bound, the user agent); the HTML text per rule; the Markdown subset and inline markup
   per rule; the PDF as written bytes with the font embedded; the load of the package, of the
@@ -217,3 +224,5 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   missing glyphs listed in the record; the Consequences record the measured peak of the bus and leave
   open a reference to the content of an artifact. The source lines of the digest move to the new core
   function `render_template_to_param`, which enters the core under ADR 020, not this decision.
+- 2026-11-28: session `2026-11-28-implementation-3` rebuilt both digest definitions on
+  `render_template_to_param` and recorded in the implementation notes how the example uses it.
