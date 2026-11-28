@@ -69,6 +69,12 @@ collection goals, with different models on its nodes, and check the texts of the
 - `refine` on the 26B model, goal A: 514 s against 220 s for one summary call, 28 rewriting calls,
   the largest prompt 7.9k tokens against 30k. Its entries carry more of the page's names (22, 25,
   5 and 34 technical tokens against 20, 13, 4 and 24), every one on the page.
+- `refine` with a 4B q4 judge and the dense 27B worker, goal A, both resident: 659 s, its rewriting
+  calls 481 s against 322 s on the 26B mixture-of-experts model. Its entries carry the most names
+  (24, 44, 5 and 37), but its release-notes entry is one undivided list, its blog entry retells the
+  post's motivation, and it states one falsehood: it names `optparse` and `webbrowser` as removed
+  modules, read from the list of subsection names inside the section on removals. The token match
+  passed it, since every name is on the page.
 - Three trial definitions had to be repeated: a deque cannot be created again inside the page loop,
   and their unguarded transitions read the refusal as an empty choice.
 
@@ -103,6 +109,10 @@ collection goals, with different models on its nodes, and check the texts of the
 3. `refine` measured on both goals and with the dense 31B worker, against the single summary call.
 4. The silent truncation of an overlong prompt by the model server guarded in the template, since
    `context_overflow` never arrives from it.
+5. In-page navigation inside a section (lists of subsection names or links) kept out of what the
+   worker reads, or named in its prompt as no statement, since it produced the one false fact.
+6. A check of the claims of a report, not only of its names, for the rule that a report states only
+   what its page states.
 
 ## References
 - Branch: `docs/digest-node-tuning`
