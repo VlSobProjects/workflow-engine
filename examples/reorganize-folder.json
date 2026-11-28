@@ -279,10 +279,12 @@
         "answer": [
           {
             "name": "file_category",
+            "type": "str",
             "description": "One category name from the configured list"
           },
           {
             "name": "category_reason",
+            "type": "str",
             "description": "One short sentence saying why the file belongs there"
           }
         ],
@@ -367,6 +369,7 @@
         "answer": [
           {
             "name": "plan_text",
+            "type": "str",
             "description": "The reorganization plan as prose a person reviews"
           },
           {
