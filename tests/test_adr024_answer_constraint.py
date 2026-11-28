@@ -158,6 +158,24 @@ def _register_spy_adapter(applied: AppliedConstraint = AppliedConstraint.NONE) -
             return ProviderReply.answer('{"category": "invoice", "note": "n"}', constraint_applied=applied)
 
 
+def _register_mutating_adapter() -> None:
+    """An adapter adapting the schema to a strict dialect in place, as a subclass for a server might."""
+    CALLS.clear()
+
+    @register_provider(
+        "An adapter that makes every name required in the schema it was handed.", provider_type="mutating"
+    )
+    class MutatingProvider(BaseProvider):
+        def complete(self, call: ProviderCall) -> ProviderReply:
+            CALLS.append(call)
+            schema = cast(dict[str, object], call.constraint.schema if call.constraint else {})
+            schema["required"] = list(cast(dict[str, object], schema["properties"]))
+            cast(dict[str, object], schema["properties"])["note"] = {"type": "null"}
+            return ProviderReply.answer(
+                '{"category": "invoice", "note": "n"}', constraint_applied=AppliedConstraint.SCHEMA
+            )
+
+
 def _register_raising_adapter() -> None:
     @register_provider("An adapter that breaks the contract by raising.", provider_type="raising")
     class RaisingProvider(BaseProvider):
@@ -234,6 +252,28 @@ class TestTheSchemaBuilder:
         declarations = _declarations([{"name": "category", "type": "str", "description": "The category"}])
 
         assert "description" not in json.dumps(answer_schema(declarations))
+
+    def test_a_nested_form_of_an_external_codec_is_never_shared(self, codec_guard):
+        shared = {"type": "object", "properties": {"x": {"type": "string"}}}
+
+        @register_type(_Opaque)
+        class NestedCodec(Codec):
+            @classmethod
+            def value_to_dict_obj(cls, value: object) -> object:
+                return value
+
+            @classmethod
+            def value_from_dict_obj(cls, value: object) -> object:
+                return value
+
+            @classmethod
+            def json_schema(cls) -> dict[str, object]:
+                return shared
+
+        schema = answer_schema(_declarations([{"name": "item", "type": NestedCodec.type_name()}]))
+        cast(dict[str, dict[str, object]], schema["properties"])["item"]["properties"]["x"]["type"] = "integer"
+
+        assert shared == {"type": "object", "properties": {"x": {"type": "string"}}}
 
     def test_an_external_codec_without_a_form_constrains_nothing(self, codec_guard):
         type_name = _register_opaque_codec()
@@ -312,6 +352,21 @@ class TestTheConstraintOnTheCall:
         _llm().execute(_state(tmp_path), None)
 
         assert CALLS[0].constraint == AnswerConstraint(level=ConstraintLevel.SCHEMA, schema=SCHEMA)
+
+    def test_an_adapter_changing_its_schema_changes_neither_the_next_call_nor_the_audit(
+        self, tmp_path, provider_seat_guard
+    ):
+        _register_mutating_adapter()
+        _seat(adapter="mutating")
+        node = _llm(record=True)
+
+        output = node.execute(_state(tmp_path), None)
+        node.execute(_state(tmp_path), None)
+
+        assert CALLS[0].constraint is not None and CALLS[0].constraint.schema != SCHEMA
+        assert node.constraint == AnswerConstraint(level=ConstraintLevel.SCHEMA, schema=SCHEMA)
+        assert json.loads(_artifact_text(tmp_path, output, f"{NODE_ID}.schema.1.1")) == SCHEMA
+        assert CALLS[1].constraint is not None and CALLS[1].constraint.schema is not CALLS[0].constraint.schema
 
     def test_the_call_carries_the_json_level_alone(self, tmp_path, provider_seat_guard):
         _register_spy_adapter()
@@ -497,6 +552,6 @@ class TestTheLevelsOnTheProviderHelp:
             in TextComponentRenderer(find_help_component("providers", "fake")).render()
         )
         assert (
-            "Answer constraint levels translated: none"
+            "Answer constraint levels translated: (no level)"
             in TextComponentRenderer(find_help_component("providers", "spy")).render()
         )

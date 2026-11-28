@@ -10,6 +10,7 @@ about the protocol behind them.
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -267,8 +268,8 @@ def _json_object_in(reply_text: str) -> dict[str, object] | None:
                 "bool",
                 "Write the prompt and the reply as artifacts of the run, named after the node and "
                 "numbered by the visit and the attempt, so a call can be read back or declared a "
-                f"deliverable; under '{CONSTRAIN_KEY}: {ConstraintLevel.SCHEMA.value}' the schema sent "
-                "is written beside them as JSON, a failed call included. Default false.",
+                f"deliverable; under '{CONSTRAIN_KEY}: {ConstraintLevel.SCHEMA.value}' the schema handed to the "
+                "adapter is written beside them as JSON, a classified failure included. Default false.",
             ),
             SAVE_CALL_AS_KEY: ActionParameterDoc(
                 "str",
@@ -380,6 +381,17 @@ class LlmAction(BaseAutomaticAction):
         self.constraint_level = self._constraint_level(data)
         self.constraint = self._constraint()
         validate_template_text(self.ACTION_TYPE, "prompt", self.prompt)
+
+    def _call_constraint(self) -> AnswerConstraint | None:
+        """The node's constraint as one call carries it, its schema a copy of the node's own.
+
+        An adapter adapting the schema to its server's dialect may change what it was handed; the copy
+        keeps that from reaching the next call of the node and the schema the audit writes, which is
+        the one the core built. See ADR 024 §2 and §5.
+        """
+        if self.constraint is None or self.constraint.schema is None:
+            return self.constraint
+        return AnswerConstraint(self.constraint.level, copy.deepcopy(self.constraint.schema))
 
     def _constraint_level(self, data: dict[str, object]) -> ConstraintLevel:
         """The level the node requests, refusing one a text reply cannot carry. See ADR 024 §1."""
@@ -586,7 +598,7 @@ class LlmAction(BaseAutomaticAction):
             )
 
         call = ProviderCall(
-            prompt=prompt, model=model, options=MappingProxyType(dict(self.options)), constraint=self.constraint
+            prompt=prompt, model=model, options=MappingProxyType(dict(self.options)), constraint=self._call_constraint()
         )
         try:
             reply = provider.complete(call)

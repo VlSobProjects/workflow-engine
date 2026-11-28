@@ -234,7 +234,8 @@ the response and changes neither the outcome of the run nor its exit code.
 An adapter translates the constraint into its protocol, declares on its help surface which levels it
 translates, and never fails a call because it cannot constrain it: it reports `none`.
 `openai_compatible` sends `schema` as a `json_schema` response format without strict mode and `json`
-as `json_object`, yields to a `response_format` the node sets itself, and keeps that translation in
+as `json_object` (`lmstudio` overrides this one translation: LM Studio refuses `json_object`, so it
+sends a `json_schema` of any object), yields to a `response_format` the node sets itself, and keeps that translation in
 one overridable method, so a server that refuses the protocol's structured output is answered by a
 subclass rather than by configuration; a refusal stays `invalid_request`, its message naming the level
 sent.
@@ -278,8 +279,9 @@ are applied whether it failed or not, so the node a failure transition leads to 
 parameter holds the last call; the records hold every call. Where the node sets `record: true`, the prompt
 and the reply are written as artifacts named `<node_id>.prompt.<visit>.<attempt>` and
 `<node_id>.reply.<visit>.<attempt>` under `artifacts/llm/`, the same two ordinals the record carries,
-and beside them `<node_id>.schema.<visit>.<attempt>`, the schema sent, wherever one was.
-A failed call leaves its prompt, its schema and no reply.
+and beside them, at `constrain: schema`, `<node_id>.schema.<visit>.<attempt>`, the schema the engine
+handed the adapter. A classified failure leaves its prompt and its schema and no reply; an adapter that
+raised leaves none of them.
 
 ## Registries
 

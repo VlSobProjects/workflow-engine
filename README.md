@@ -315,9 +315,13 @@ is loaded, by naming it in `external_modules` — `openai_compatible` speaks the
 chat protocol and reaches a local server and a hosted vendor alike, and `lmstudio` speaks the same
 protocol and additionally loads and unloads models on an LM Studio server, releasing only what the
 run loaded itself. Both translate the constraint of a `json` node into the protocol's
-`response_format` and leave a `response_format` the node sets in its own `options` as it is; a server
-that speaks the protocol but refuses its structured output answers `invalid_request`, its message
-naming the level sent, and is served by a subclass that overrides that one translation. `ollama_systemone` asks a decision model on an Ollama server typed questions about
+`response_format` and leave a `response_format` the node sets in its own `options` as it is. LM
+Studio refuses the protocol's JSON-only format, so `lmstudio` sends the `json` level as a schema of
+any object — the one translation it overrides. A server that speaks the protocol but refuses its
+structured output answers `invalid_request`, its message naming the level sent, and is served the
+same way, by a subclass that overrides that one translation.
+
+`ollama_systemone` asks a decision model on an Ollama server typed questions about
 the prompt — yes or no, one of several options, a level on a scale — and returns their probabilities:
 the questions go in the node's `options` under `questions`, in the server's own form, and the reply is
 a JSON object of question name to answer, so `format: json` binds the probability of a yes-or-no
@@ -384,9 +388,11 @@ which call.
 The prompt and the reply themselves are artifacts, written when the node sets `record: true`, named
 after the node and numbered by the same visit and attempt the record carries
 (`<node_id>.prompt.<visit>.<attempt>`, `<node_id>.reply.<visit>.<attempt>`), so the files of one
-call and its record are found by the same two numbers. A constrained call also leaves the schema it
-sent, `<node_id>.schema.<visit>.<attempt>`. They can be inspected after the run or declared
-deliverables like any other artifact. A failed call leaves its prompt, its schema and no reply.
+call and its record are found by the same two numbers. A node at `constrain: schema` also leaves the
+schema the engine handed the adapter, `<node_id>.schema.<visit>.<attempt>` — the record's
+`constraint_applied` says whether it was sent. They can be inspected after the run or declared
+deliverables like any other artifact. A call the adapter answered with a classified failure leaves its
+prompt and its schema and no reply; an adapter that raised instead leaves none of them.
 
 The provider block is deliberately not part of the session record: it is the environment a run
 executes in rather than the identity of the run, so a session moved to another machine resolves the

@@ -13,6 +13,7 @@ instruction on every one.
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Sequence
 
@@ -40,7 +41,7 @@ def _value_form(declaration: InputDeclaration) -> dict[str, object]:
             f"Declared name '{declaration.name}': codec '{declaration.type}' cannot give the form of its value: "
             f"{type(exc).__name__}: {exc}"
         ) from exc
-    return dict(form)
+    return copy.deepcopy(form)
 
 
 def answer_schema(declarations: Sequence[InputDeclaration]) -> dict[str, object]:

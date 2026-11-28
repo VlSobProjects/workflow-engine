@@ -356,6 +356,25 @@ class TestLmStudioCarriesTheLevel:
             "json_schema": {"name": "answer", "schema": SCHEMA},
         }
 
+    def test_the_json_level_is_sent_as_an_any_object_schema(self, lms: FakeLmStudio) -> None:
+        # LM Studio answers a 'json_object' response format with a 400, measured on a live server.
+        reply = LmStudioProvider(lmstudio_settings_for(lms)).complete(a_call(JSON_CONSTRAINT, model=INSTALLED_MODEL))
+
+        assert not reply.failed
+        assert reply.constraint_applied is AppliedConstraint.JSON
+        assert self.chat_bodies(lms)[-1]["response_format"] == {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": {"type": "object"}},
+        }
+
+    def test_the_author_s_structured_output_wins_over_the_json_level(self, lms: FakeLmStudio) -> None:
+        reply = LmStudioProvider(lmstudio_settings_for(lms)).complete(
+            a_call(JSON_CONSTRAINT, model=INSTALLED_MODEL, response_format=AUTHOR_FORMAT)
+        )
+
+        assert reply.constraint_applied is AppliedConstraint.AUTHOR
+        assert self.chat_bodies(lms)[-1]["response_format"] == AUTHOR_FORMAT
+
     def test_a_release_after_the_call_keeps_the_level_of_its_reply(self, lms: FakeLmStudio) -> None:
         reply = LmStudioProvider(lmstudio_settings_for(lms)).complete(
             a_call(JSON_CONSTRAINT, model=INSTALLED_MODEL, **{RELEASE_OPTION: True})

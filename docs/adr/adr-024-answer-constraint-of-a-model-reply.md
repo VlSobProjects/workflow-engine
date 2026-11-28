@@ -174,6 +174,12 @@ protocol's payload belongs to the adapter) were rejected with it.
 ## Implementation notes
 - Implementation branch: `feature/adr_024-answer-constraint`.
 - At the freeze, ADR 014 gains the link to this decision in its Related ADRs.
+- The first server short of the protocol was found during the implementation: LM Studio answers a
+  `json_object` response format with a 400 (`'response_format.type' must be 'json_schema' or
+  'text'`) and accepts a `json_schema` of any object. `lmstudio` overrides the one translation of §4
+  for the `json` level and nothing else, which is the recipe the decision names, measured.
+- The schema a call carries is a copy of the node's own, so an adapter adapting it in place reaches
+  neither the next call nor the audit.
 
 ## Change log
 - 2026-11-28: opened in session `2026-11-28-architecture-2` from the note
