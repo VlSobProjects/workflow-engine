@@ -250,10 +250,10 @@
       "id": "INIT_PARTS",
       "action_type": "function",
       "action_parameters": {
-        "function_name": "init_list_param",
+        "function_name": "render_template_to_param",
         "function_parameters": {
           "param_name": "part_summaries",
-          "allow_overwrite": true
+          "template_text": ""
         }
       },
       "transitions": [
@@ -334,22 +334,23 @@
       "id": "APPEND_PART",
       "action_type": "function",
       "action_parameters": {
-        "function_name": "append_to_param",
+        "function_name": "render_template_to_param",
         "function_parameters": {
           "param_name": "part_summaries",
-          "value": "param.part_summary"
+          "template_text": "${param.part_summary}",
+          "mode": "append",
+          "separator": "\n\n"
         }
       },
       "transitions": [
         {
-          "errors": [
-            "param_not_found",
-            "param_type_mismatch"
-          ],
-          "fail": "parts_not_collected"
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_CHUNK"
         },
         {
-          "next": "POP_CHUNK"
+          "fail": "parts_not_collected"
         }
       ]
     },
@@ -358,7 +359,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order:\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",

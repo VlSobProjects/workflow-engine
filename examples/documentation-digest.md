@@ -90,7 +90,9 @@ as an empty string, and per address:
    declaration.
 4. On `context_overflow` the text is split into parts of at most 6000 characters
    (`split_text_to_deque`), each part summarized (`SUMMARIZE_CHUNK`), and the part summaries merged
-   into the title and the summary of the page (`SUMMARIZE_PARTS`, the same two answers).
+   into the title and the summary of the page (`SUMMARIZE_PARTS`, the same two answers). The part
+   summaries are collected as plain paragraphs by `render_template_to_param`, not as a list: a list
+   reaches the prompt as JSON, and models answered in its shape inside the summary.
 5. `APPEND_ENTRY` — `render_template_to_param` renders `documentation-digest-entry.tmpl`, the
    template beside the definition, and appends it to `digest_entries` after an empty line: a
    level-two heading of `page_title`, the summary, and the line `Source: [address](address)` with
