@@ -204,6 +204,8 @@ class TestAModelStepInARun:
             "model_requested": "small-1",
             "model_answered": "small-1",
             "status": "answered",
+            "constraint_requested": "none",
+            "constraint_applied": "none",
         }
         assert record["status"] == "completed"
         assert [write["name"] for write in cast(list, record["writes"])] == ["raw_reply", "summary"]
@@ -347,6 +349,8 @@ class TestTheFactsOfACallReachTheNextNode:
             "model_answered": "small-1",
             "status": "answered",
             "error_class": None,
+            "constraint_requested": "schema",
+            "constraint_applied": "schema",
             "usage": {"prompt_tokens": None, "completion_tokens": None},
         }
 

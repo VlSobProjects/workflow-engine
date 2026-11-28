@@ -187,12 +187,17 @@ class GuardComponent(HelpComponent):
 
 @dataclass(frozen=True)
 class ProviderComponent(HelpComponent):
+    """A provider adapter. ``constraint_levels`` are the answer-constraint levels it translates into its
+    protocol, sorted, empty for an adapter that translates none. See ADR 024 §2."""
+
     component_type: ClassVar[ComponentType] = ComponentType.PROVIDER
     configuration_keys: tuple[str, ...] = ()
+    constraint_levels: tuple[str, ...] = ()
 
     def to_payload(self) -> dict[str, object]:
         payload = super().to_payload()
         payload["configuration_keys"] = list(self.configuration_keys)
+        payload["constraint_levels"] = list(self.constraint_levels)
         return payload
 
 

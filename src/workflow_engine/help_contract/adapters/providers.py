@@ -40,4 +40,5 @@ def adapt_provider(provider: type[BaseProvider], source: ComponentSource) -> Pro
         parameters=parameters or None,
         notes=tuple(notes) if notes else None,
         configuration_keys=tuple(metadata.configuration_keys),
+        constraint_levels=tuple(sorted(level.value for level in provider.CONSTRAINT_LEVELS)),
     )

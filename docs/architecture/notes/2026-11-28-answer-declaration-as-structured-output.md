@@ -4,9 +4,9 @@
 - **Trigger:** session `2026-11-28-investigation-1`: a small model answered a `format: json` node with
   invalid JSON on every repeat, and a JSON schema in the request's `response_format` removed the
   failure.
-- **Status:** `open`
+- **Status:** `promoted` → ADR 024 (session `2026-11-28-architecture-2`)
 - **Affected:** ADR 013 (the answer declaration), ADR 014 (the `llm` action and the provider adapter
-  contract), the codecs, `openai_compatible`, `lmstudio`, `ollama_systemone`
+  contract), the codecs, `openai_compatible`, `lmstudio`, `ollama_systemone`; ADR 024
 
 ## The observation
 

@@ -24,7 +24,7 @@
   `file_unclassifiable`, `categories_lost`, `duplicates_lost`, `inventory_too_large`,
   `plan_unusable`, `table_unwritten` or `plan_unwritten` when the step each code names cannot do
   its work (not verified except where the test suite says otherwise).
-- **ADRs exercised:** ADR 002, ADR 006, ADR 011, ADR 012, ADR 014, ADR 016, ADR 020, ADR 021
+- **ADRs exercised:** ADR 002, ADR 006, ADR 011, ADR 012, ADR 014, ADR 016, ADR 020, ADR 021, ADR 024
 
 Audits a folder tree and delivers a reorganization plan in two forms at once: prose a person
 reviews, and a machine-readable moves dictionary a later run can act on. The split of labor is the

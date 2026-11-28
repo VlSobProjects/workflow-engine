@@ -10,6 +10,7 @@ about the protocol behind them.
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,12 +18,20 @@ from types import MappingProxyType
 from typing import ClassVar
 
 from workflow_engine.actions.base_actions import BaseAutomaticAction
+from workflow_engine.answer_schema import answer_schema
 from workflow_engine.declared_values import bind_declared_values
 from workflow_engine.exceptions import ActionConfigurationError, WorkflowConfigurationError, WorkflowInputError
 from workflow_engine.models.state import StateReadOnlyView
 from workflow_engine.models.workflow import validate_input_declarations
 from workflow_engine.output import ActionNodeOutput, WorkflowArtifact
-from workflow_engine.providers.base_provider import ProviderCall, ProviderErrorClass, ProviderReply
+from workflow_engine.providers.base_provider import (
+    AnswerConstraint,
+    AppliedConstraint,
+    ConstraintLevel,
+    ProviderCall,
+    ProviderErrorClass,
+    ProviderReply,
+)
 from workflow_engine.providers.provider_seat import resolve_provider
 from workflow_engine.registry.action_registry import (
     ActionExample,
@@ -52,6 +61,7 @@ FORMATS = (FORMAT_TEXT, FORMAT_JSON)
 
 ANSWER_KEY = "answer"
 FORMAT_KEY = "format"
+CONSTRAIN_KEY = "constrain"
 OPTIONS_KEY = "options"
 RECORD_KEY = "record"
 SAVE_CALL_AS_KEY = "save_call_as"
@@ -60,6 +70,8 @@ CALL_STATUS_ANSWERED = "answered"
 CALL_STATUS_FAILED = "failed"
 
 AUDIT_DIR = "llm"
+
+_CONSTRAINT_LEVELS = tuple(item.value for item in ConstraintLevel)
 
 _ERROR_CLASS_CODES = tuple(item.value for item in ProviderErrorClass)
 
@@ -78,21 +90,29 @@ _NOTES = (
     "A provider the configuration does not declare, an adapter no loaded module registered and a "
     "call with no model resolved are configuration errors, not routable node errors.",
     "Every call is accounted for in the record of the visit: the provider, the model, the status of "
-    "the call, the error class and the token counts the adapter reported. Read them with "
-    "'show-records'.",
+    "the call, the error class, the token counts the adapter reported, and the constraint level the "
+    "node requested ('constraint_requested') beside the one the adapter applied "
+    "('constraint_applied'). Read them with 'show-records'.",
     "'save_as' stores the output text of the node, which is the raw reply exactly as the model "
     "produced it, before any parsing.",
     f"'{SAVE_CALL_AS_KEY}' writes the facts of the call into a dictionary parameter of that name on every "
     "way out of the node, a failed call included, so the next node - the one a failure transition leads "
     "to as well - reads them by a 'param.' reference: 'provider', 'model_requested', 'model_answered', "
-    "'status', 'error_class' and 'usage' with 'prompt_tokens' and 'completion_tokens', an unknown fact as "
-    "null. The next call of the node overwrites them; the records keep every call.",
+    "'status', 'error_class', 'constraint_requested', 'constraint_applied' and 'usage' with 'prompt_tokens' "
+    "and 'completion_tokens', an unknown fact as null. The next call of the node overwrites them; the "
+    "records keep every call.",
     f"Under '{FORMAT_KEY}: {FORMAT_JSON}' the reply is read as JSON as it stands; where it is not, "
     "the first JSON object it carries is taken, ignoring '//' and '/* */' notes between its "
     "members, so a model that fences its object, writes a sentence around it or annotates a value "
     "is still understood. What is not repaired is the object itself: a trailing comma, a "
     "single-quoted key or a Python literal is a reply the declaration refuses. The raw reply is "
     "kept either way.",
+    f"Under '{FORMAT_KEY}: {FORMAT_JSON}' the node asks the server to constrain the reply, by "
+    f"'{CONSTRAIN_KEY}': the schema of the declaration by default, any JSON object, or nothing. The "
+    "adapter translates it into its own protocol, or applies nothing where it cannot, and a structured "
+    "output set in 'options' wins over it; ask 'help-component --component-type providers' which levels "
+    "an adapter translates. The schema is built when the workflow is loaded, so a codec that cannot give "
+    "the form of its value is a configuration error of the node.",
 )
 
 
@@ -235,11 +255,21 @@ def _json_object_in(reply_text: str) -> dict[str, object] | None:
                 "--component-type providers --component-name <adapter>' which options an adapter "
                 "acts on.",
             ),
+            CONSTRAIN_KEY: ActionParameterDoc(
+                "str",
+                f"How far the server is asked to constrain a '{FORMAT_KEY}: {FORMAT_JSON}' reply: "
+                f"'{ConstraintLevel.SCHEMA.value}' (default) the declared names and the form of each "
+                f"declared type, '{ConstraintLevel.JSON.value}' any valid JSON object, "
+                f"'{ConstraintLevel.NONE.value}' nothing. The reply is read and bound by the declaration "
+                f"whatever the level. Not allowed under '{FORMAT_KEY}: {FORMAT_TEXT}', whose reply is "
+                "never constrained.",
+            ),
             RECORD_KEY: ActionParameterDoc(
                 "bool",
                 "Write the prompt and the reply as artifacts of the run, named after the node and "
                 "numbered by the visit and the attempt, so a call can be read back or declared a "
-                "deliverable. Default false.",
+                f"deliverable; under '{CONSTRAIN_KEY}: {ConstraintLevel.SCHEMA.value}' the schema handed to the "
+                "adapter is written beside them as JSON, a classified failure included. Default false.",
             ),
             SAVE_CALL_AS_KEY: ActionParameterDoc(
                 "str",
@@ -247,7 +277,9 @@ def _json_object_in(reply_text: str) -> dict[str, object] | None:
                 "call answered or failed: 'provider', 'model_requested' (the model that went into the "
                 "request), 'model_answered' (the model the adapter reported for the answer, null on a "
                 "failed call), 'status' ('answered' or 'failed'), 'error_class' (null on an answered "
-                "call) and 'usage' with 'prompt_tokens' and 'completion_tokens' (null where the adapter "
+                "call), 'constraint_requested' (the level of 'constrain', 'none' under 'format: text'), "
+                "'constraint_applied' (the level the adapter reported, 'none' when it reported none) "
+                "and 'usage' with 'prompt_tokens' and 'completion_tokens' (null where the adapter "
                 "reported none). Must not name a parameter of the 'answer' declaration.",
             ),
         },
@@ -346,7 +378,57 @@ class LlmAction(BaseAutomaticAction):
                 f"declared name; this node declares {[item.name for item in self.declarations]}. "
                 f"Use '{FORMAT_KEY}: {FORMAT_JSON}' for a reply carrying several names.",
             )
+        self.constraint_level = self._constraint_level(data)
+        self.constraint = self._constraint()
         validate_template_text(self.ACTION_TYPE, "prompt", self.prompt)
+
+    def _call_constraint(self) -> AnswerConstraint | None:
+        """The node's constraint as one call carries it, its schema a copy of the node's own.
+
+        An adapter adapting the schema to its server's dialect may change what it was handed; the copy
+        keeps that from reaching the next call of the node and the schema the audit writes, which is
+        the one the core built. See ADR 024 §2 and §5.
+        """
+        if self.constraint is None or self.constraint.schema is None:
+            return self.constraint
+        return AnswerConstraint(self.constraint.level, copy.deepcopy(self.constraint.schema))
+
+    def _constraint_level(self, data: dict[str, object]) -> ConstraintLevel:
+        """The level the node requests, refusing one a text reply cannot carry. See ADR 024 §1."""
+        if self.format == FORMAT_TEXT:
+            if CONSTRAIN_KEY in data:
+                # A text reply is free text read whole into at most one name, so there is nothing to
+                # constrain it to, and a key that cannot act is refused rather than ignored.
+                raise ActionConfigurationError(
+                    self.ACTION_TYPE,
+                    f"'{CONSTRAIN_KEY}' applies to '{FORMAT_KEY}: {FORMAT_JSON}' only; a "
+                    f"'{FORMAT_KEY}: {FORMAT_TEXT}' reply is never constrained",
+                )
+            return ConstraintLevel.NONE
+        value = parameter_from_dict_default(data, CONSTRAIN_KEY, str, ConstraintLevel.SCHEMA.value)
+        if value not in _CONSTRAINT_LEVELS:
+            raise ActionConfigurationError(
+                self.ACTION_TYPE, f"'{CONSTRAIN_KEY}' must be one of {list(_CONSTRAINT_LEVELS)}, got '{value}'"
+            )
+        return ConstraintLevel(value)
+
+    def _constraint(self) -> AnswerConstraint | None:
+        """The constraint every call of the node carries, built once with the node. See ADR 024 §2.
+
+        Building it here makes a codec that cannot give its form a configuration error of the node,
+        reported when the workflow is loaded, never a failure of the run.
+        """
+        if self.constraint_level is ConstraintLevel.NONE:
+            return None
+        if self.constraint_level is ConstraintLevel.JSON:
+            return AnswerConstraint(level=ConstraintLevel.JSON)
+        try:
+            schema = answer_schema(self.declarations)
+        except WorkflowConfigurationError as e:
+            raise ActionConfigurationError(
+                self.ACTION_TYPE, f"the schema of the '{ANSWER_KEY}' declaration cannot be built: {e}"
+            ) from e
+        return AnswerConstraint(level=ConstraintLevel.SCHEMA, schema=schema)
 
     def _validate_save_call_as(self, name: str) -> None:
         if not name.strip():
@@ -388,12 +470,25 @@ class LlmAction(BaseAutomaticAction):
             "model_requested": model,
             "model_answered": self._model_answered(reply, error_class),
             "status": CALL_STATUS_FAILED if error_class is not None else CALL_STATUS_ANSWERED,
+            "constraint_requested": self.constraint_level.value,
+            "constraint_applied": self._constraint_applied(reply),
         }
         if error_class is not None:
             details["error_class"] = error_class
         if reply is not None and reply.usage is not None:
             details["usage"] = reply.usage.to_dict()
         return details
+
+    @staticmethod
+    def _constraint_applied(reply: ProviderReply | None) -> str:
+        """The level the adapter reported it applied, 'none' with no reply to report it. See ADR 024 §5.
+
+        Requested and applied are names, not values, and their difference is the diagnosis: a node
+        that asked for a schema of an adapter that translates none shows 'schema' beside 'none'.
+        """
+        if reply is None:
+            return AppliedConstraint.NONE.value
+        return reply.constraint_applied.value
 
     @staticmethod
     def _model_answered(reply: ProviderReply | None, error_class: str | None) -> str | None:
@@ -421,6 +516,8 @@ class LlmAction(BaseAutomaticAction):
             "model_answered": self._model_answered(reply, error_class),
             "status": CALL_STATUS_FAILED if error_class is not None else CALL_STATUS_ANSWERED,
             "error_class": error_class,
+            "constraint_requested": self.constraint_level.value,
+            "constraint_applied": self._constraint_applied(reply),
             "usage": {
                 "prompt_tokens": usage.prompt_tokens if usage is not None else None,
                 "completion_tokens": usage.completion_tokens if usage is not None else None,
@@ -446,15 +543,21 @@ class LlmAction(BaseAutomaticAction):
 
         They are numbered by the visit and the attempt the node is in, the ordinals the record of the
         visit carries, so the artifacts of one call and its record are found by the same two numbers.
-        A failed call has no reply to write; its classified failure is in the record.
+        A failed call has no reply to write; its classified failure is in the record. The schema the
+        call carried is written beside the prompt whenever there is one, a failed call included, where
+        it is the evidence a refusal needs. See ADR 024 §5.
         """
         node_id = state.current_node_id
         visit, attempt = state.visit_ordinals(node_id)
         written: dict[str, WorkflowArtifact] = {}
-        contents = [("prompt", prompt)] if reply_text is None else [("prompt", prompt), ("reply", reply_text)]
-        for kind, content in contents:
+        contents = [("prompt", prompt, ".txt")]
+        if self.constraint is not None and self.constraint.schema is not None:
+            contents.append(("schema", json.dumps(self.constraint.schema, indent=2, ensure_ascii=False), ".json"))
+        if reply_text is not None:
+            contents.append(("reply", reply_text, ".txt"))
+        for kind, content, suffix in contents:
             name = _audit_name(node_id, kind, visit, attempt)
-            relative_path = state.get_artifact_relative_path(Path(AUDIT_DIR) / f"{name}.txt")
+            relative_path = state.get_artifact_relative_path(Path(AUDIT_DIR) / f"{name}{suffix}")
             absolute_path = state.get_artifact_absolute_path(relative_path)
             absolute_path.parent.mkdir(parents=True, exist_ok=True)
             with absolute_path.open("w", encoding="utf-8", newline="\n") as file:
@@ -494,7 +597,9 @@ class LlmAction(BaseAutomaticAction):
                 f"the node declares none and the provider block has no default 'model'."
             )
 
-        call = ProviderCall(prompt=prompt, model=model, options=MappingProxyType(dict(self.options)))
+        call = ProviderCall(
+            prompt=prompt, model=model, options=MappingProxyType(dict(self.options)), constraint=self._call_constraint()
+        )
         try:
             reply = provider.complete(call)
         except Exception as e:  # noqa: BLE001 - an adapter that raises broke the contract, and the node routes it

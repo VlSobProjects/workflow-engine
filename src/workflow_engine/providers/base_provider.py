@@ -72,6 +72,50 @@ class ProviderUsage:
         return {"prompt_tokens": self.prompt_tokens, "completion_tokens": self.completion_tokens}
 
 
+class ConstraintLevel(Enum):
+    """How far a node asks the server to constrain a ``format: json`` reply. See ADR 024 §1.
+
+    ``SCHEMA`` asks for the declared names and the form of each declared type, ``JSON`` for any
+    valid JSON object, ``NONE`` for nothing. A call carries a constraint only for the first two.
+    """
+
+    SCHEMA = "schema"
+    JSON = "json"
+    NONE = "none"
+
+
+class AppliedConstraint(Enum):
+    """What an adapter reports it actually applied to a call. See ADR 024 §2 and §5.
+
+    ``AUTHOR`` is a structured output the author set in the node's own options, which only the
+    adapter recognizes and which takes precedence over the derived one. ``NONE`` is the default, so an
+    adapter written before ADR 024 is shown as applying nothing rather than as applying something.
+    """
+
+    SCHEMA = "schema"
+    JSON = "json"
+    AUTHOR = "author"
+    NONE = "none"
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerConstraint:
+    """The constraint of one call: its level and, for ``SCHEMA``, the neutral JSON Schema. See ADR 024 §2.
+
+    The schema is standard JSON Schema built by the core from the answer declaration; an adapter
+    translates it into its protocol and never changes it in place.
+    """
+
+    level: ConstraintLevel
+    schema: Mapping[str, object] | None = None
+
+    def __post_init__(self) -> None:
+        if self.level is ConstraintLevel.NONE:
+            raise ValueError("A call that is not constrained carries no constraint, not one of level 'none'.")
+        if (self.level is ConstraintLevel.SCHEMA) != (self.schema is not None):
+            raise ValueError("A constraint carries a schema exactly when its level is 'schema'.")
+
+
 @dataclass(frozen=True, slots=True)
 class ProviderCall:
     """One model call as it crosses the adapter contract.
@@ -79,11 +123,15 @@ class ProviderCall:
     ``options`` is opaque to the engine on purpose: temperature, token limits and anything else a
     provider understands travel through it unread, so a node stays universal and an adapter that
     does not know an option ignores it. See ADR 014 §1.
+
+    ``constraint`` is what the server is asked to constrain the reply to, or None; an adapter that
+    cannot translate it still performs the call and reports ``AppliedConstraint.NONE``. See ADR 024 §2.
     """
 
     prompt: str
     model: str
     options: MappingProxyType[str, object] = field(default_factory=lambda: MappingProxyType({}))
+    constraint: AnswerConstraint | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +139,8 @@ class ProviderReply:
     """What an adapter returns: the reply text, or a failure carrying one of the fixed classes.
 
     A failure is a value, not an exception, because the node that made the call routes on it like
-    on any other node error. See ADR 001 and ADR 014 §5.
+    on any other node error. See ADR 001 and ADR 014 §5. ``constraint_applied`` reports what the
+    adapter applied to the call, for a failure as for an answer. See ADR 024 §2.
     """
 
     text: str | None = None
@@ -99,16 +148,30 @@ class ProviderReply:
     usage: ProviderUsage | None = None
     error_class: ProviderErrorClass | None = None
     message: str | None = None
+    constraint_applied: AppliedConstraint = AppliedConstraint.NONE
 
     @classmethod
-    def answer(cls, text: str, model: str | None = None, usage: ProviderUsage | None = None) -> ProviderReply:
-        return cls(text=text, model=model, usage=usage)
+    def answer(
+        cls,
+        text: str,
+        model: str | None = None,
+        usage: ProviderUsage | None = None,
+        constraint_applied: AppliedConstraint = AppliedConstraint.NONE,
+    ) -> ProviderReply:
+        return cls(text=text, model=model, usage=usage, constraint_applied=constraint_applied)
 
     @classmethod
     def failure(
-        cls, error_class: ProviderErrorClass, message: str, model: str | None = None, usage: ProviderUsage | None = None
+        cls,
+        error_class: ProviderErrorClass,
+        message: str,
+        model: str | None = None,
+        usage: ProviderUsage | None = None,
+        constraint_applied: AppliedConstraint = AppliedConstraint.NONE,
     ) -> ProviderReply:
-        return cls(model=model, usage=usage, error_class=error_class, message=message)
+        return cls(
+            model=model, usage=usage, error_class=error_class, message=message, constraint_applied=constraint_applied
+        )
 
     @property
     def failed(self) -> bool:
@@ -198,6 +261,8 @@ class BaseProvider(ABC):
     """
 
     PROVIDER_TYPE: ClassVar[str]
+    CONSTRAINT_LEVELS: ClassVar[frozenset[ConstraintLevel]] = frozenset()
+    """The levels this adapter translates into its protocol, shown on its help surface. See ADR 024 §2."""
 
     def __init__(self, settings: ProviderSettings) -> None:
         self.settings = settings
