@@ -99,7 +99,10 @@ When the deque is empty, `COMPOSE` gives the model the entries as they will be p
 pages share. `WRITE_MARKDOWN` assembles the document with `render_template_to_artifact` from
 `documentation-digest.tmpl` — the title as a level-one heading, the opening, then the entries — and
 `WRITE_PDF` renders it in the shipped Noto Sans, so typographic quotes, dashes and non-Latin text
-print as written.
+print as written. Mathematical signs, arrows and symbols the font lacks, such as `≥`, `→` or `✓`, are
+set in the shipped Noto Sans Math or Noto Sans Symbols 2, and code in Noto Sans Mono. A character no
+shipped font covers, such as an emoji, is written as it stands and listed by its code point and count
+under `missing_glyphs` in the details of the `WRITE_PDF` visit, which `show-records` reads back.
 
 The deliverables:
 
@@ -123,11 +126,11 @@ heading and the summary of its page; the engine places them under the heading le
 of the input, and writes every source line from the address it fetched, so no reply can drop an
 entry or rewrite a link target. The editor step writes only the title and the opening paragraph.
 Code does not check the Markdown inside the words: the PDF renders a declared Markdown subset —
-headings, paragraphs, lists, links, bold and italics — and writes anything else as its text, so a
-reply outside the subset degrades to plain text rather than failing. A page that could not be read
-enters the digest as "This page could not be read.", never by the reason it failed: the reason
-stays in the journal and the records, where an error message may name a host the published
-document should not.
+headings, paragraphs, lists, links, bold and italics, thematic breaks and inline code — and writes
+anything else as its text, so a reply outside the subset degrades to plain text rather than failing.
+A page that could not be read enters the digest as "This page could not be read.", never by the
+reason it failed: the reason stays in the journal and the records, where an error message may name
+a host the published document should not.
 
 ## Variant: the headings first
 

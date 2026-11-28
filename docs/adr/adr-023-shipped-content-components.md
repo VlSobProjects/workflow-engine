@@ -212,6 +212,23 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   paragraph. The codes are `pdf_invalid_format`, `pdf_read_error`, `pdf_empty`,
   `pdf_layout_error`, `pdf_write_error`. A `source_format` of `text` keeps every line break and
   reads no markup.
+- PDF glyphs: Noto Sans Math, Noto Sans Symbols 2 and Noto Sans Mono ship beside Noto Sans, the
+  regular face of each, taken unhinted from the releases of the `notofonts` project, under the same
+  SIL Open Font License 1.1; `OFL.txt` carries the copyright line of each source repository and
+  the notice Noto Sans Math states in its own name table. The wheel takes them with the package directory, no packaging change. Coverage is read from each
+  font's cmap: a character the font of its run lacks is wrapped in the first font of its chain that
+  has it — Noto Sans, then Math, then Symbols 2; for code Mono, then Noto Sans, Math, Symbols 2 —
+  judged on the regular face, and a fallback character in bold or italic text is set in the regular
+  face of its font. A bullet the main font lacks is drawn in the fallback that has it. A control
+  character is no glyph. A character no shipped font covers is written as it stands and listed under
+  `missing_glyphs` in the `details` of the visit, a map of code points to their count in code point
+  order, `{"U+1F600": 2}`, the key absent when nothing is missing; a paragraph whose markup does not
+  nest counts its characters once.
+- PDF subset: a thematic break is a line of only `-`, `*` or `_`, three or more, up to three spaces
+  before it, after an empty line or as the first line, drawn as a rule; right below a text it stays
+  that text's. Inline code is a backtick span, a longer run of backticks carrying a shorter one and
+  one padding space on each side dropped; its text reads no markup. Inline code, fenced blocks and
+  tables are set in Noto Sans Mono; a plain text source stays in Noto Sans.
 - Without the extra, importing the submodule raises `WorkflowConfigurationError` naming
   `workflow-engine[pdf]`.
 - The documentation-digest example and its headings-first variant write the entries of the digest
@@ -227,9 +244,9 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   the page whole, and its tag list is `main`, `article`, `body` without `pre`.
 - Test surface: the fetch against a loopback server only (every code, both size checks, the
   redirect bound, the user agent); the HTML text and the implied body per rule; the outline and
-  the sections per rule; the Markdown subset and inline markup per rule; the PDF as written bytes
-  with the font embedded; the load of the package, of the submodule and of the submodule without
-  its library.
+  the sections per rule; the Markdown subset and inline markup per rule; the glyph fallback and the
+  missing glyphs on the cmaps of the shipped fonts; the PDF as written bytes with the fonts embedded;
+  the load of the package, of the submodule and of the submodule without its library.
 
 ## Change log
 - 2026-11-27: opened as Draft in session `2026-11-27-architecture-2`.
@@ -255,3 +272,6 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 - 2026-11-28: session `2026-11-28-implementation-4` built the implied body and the two section
   functions, rebuilt the headings-first variant on them without `pre`, and recorded their codes and
   defaults in the implementation notes.
+- 2026-11-28: session `2026-11-28-implementation-5` shipped the fallback and monospaced fonts with
+  their licence, the per-character fallback with `missing_glyphs` in the record, the thematic break
+  and inline code, and recorded them in the implementation notes.
