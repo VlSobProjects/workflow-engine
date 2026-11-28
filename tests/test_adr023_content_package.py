@@ -1,4 +1,4 @@
-"""The content add-on package of ADR 023: fetching a page and the text of an HTML page.
+"""The content add-on package of ADR 023: fetching a page, the text of an HTML page and its sections.
 
 Nothing here reaches a network. The fetch speaks HTTP, so it is tested against HTTP: a scripted server
 on a loopback port answers each path the way the test needs, which is the only way to prove that a
@@ -34,6 +34,13 @@ from workflow_engine_content.fetch import (
     USER_AGENT,
     fetch_url_to_artifact,
 )
+from workflow_engine_content.html_sections import (
+    HTML_SECTIONS_INVALID,
+    HTML_SECTIONS_NONE_CHOSEN,
+    HTML_SECTIONS_OUT_OF_RANGE,
+    html_outline_to_artifact,
+    html_sections_to_artifact,
+)
 from workflow_engine_content.html_text import (
     HTML_TEXT_EMPTY,
     HTML_TEXT_INVALID_TAGS,
@@ -43,7 +50,12 @@ from workflow_engine_content.html_text import (
 )
 
 PACKAGE_NAME = "workflow_engine_content"
-PACKAGE_FUNCTIONS = ("fetch_url_to_artifact", "html_text_to_artifact")
+PACKAGE_FUNCTIONS = (
+    "fetch_url_to_artifact",
+    "html_text_to_artifact",
+    "html_outline_to_artifact",
+    "html_sections_to_artifact",
+)
 
 PAGE = "<html><head><title>T</title></head><body><main><p>Caf\xe9 \u2014 \u201cquoted\u201d</p></main></body></html>"
 
@@ -318,6 +330,38 @@ class TestHtmlText:
         assert result.output_text == "body"
         assert artifact_text(tmp_path, "text.txt") == "One\n\nTwo\n"
 
+    def test_a_page_without_body_tags_is_read_from_its_implied_body(self, build_state, tmp_path):
+        html = "<head><title>RFC 1</title><style>p{}</style></head><pre>Request for Comments: 1\n\n   Text.</pre>"
+        state = build_state(html_artifact(tmp_path, html))
+
+        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state)
+
+        assert result.error_code is None
+        assert result.output_text == "body"
+        assert artifact_text(tmp_path, "text.txt") == "Request for Comments: 1\n\n   Text.\n"
+
+    def test_the_implied_body_leaves_out_a_title_outside_a_head(self):
+        assert extract_html_text("<title>Title</title><p>Text</p>", ("body",)) == ("body", "Text")
+
+    def test_a_head_without_its_end_tag_ends_at_the_first_element_that_cannot_sit_in_it(self):
+        assert extract_html_text("<html><head><title>T</title><p>Hello world", ("body",)) == ("body", "Hello world")
+        html = "<head><meta charset=utf-8><title>T</title>\n<pre>RFC text</pre>"
+        assert extract_html_text(html, ("main", "article", "body")) == ("body", "RFC text")
+
+    def test_a_head_without_its_end_tag_ends_at_visible_text(self):
+        assert extract_html_text("<head><title>T</title>Loose text", ("body",)) == ("body", "Loose text")
+
+    def test_a_listed_body_always_occurs_so_a_tag_after_it_is_never_reached(self):
+        assert extract_html_text("<pre>code</pre>", ("main", "body", "pre")) == ("body", "code")
+
+    def test_a_body_in_the_markup_is_read_as_before(self):
+        html = "<html><head><title>T</title></head><body><p>Inside</p></body></html>"
+
+        assert extract_html_text(html, ("body",)) == ("body", "Inside")
+
+    def test_a_list_without_body_does_not_imply_one(self):
+        assert extract_html_text("<p>fragment</p>", ("main", "article")) == (None, "")
+
     def test_every_occurrence_is_kept_in_document_order_and_a_nested_one_once(self):
         html = "<body><article>First<article>Inner</article></article><p>between</p><article>Last</article></body>"
 
@@ -361,7 +405,9 @@ class TestHtmlText:
     def test_a_list_none_of_whose_tags_occurs_is_an_error(self, build_state, tmp_path):
         state = build_state(html_artifact(tmp_path, "<div><p>fragment</p></div>"))
 
-        result = html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state)
+        result = html_text_to_artifact(
+            source_artifact_name="page", artifact_name="text", state=state, tags=["main", "article"]
+        )
 
         assert result.error_code == HTML_TEXT_NO_TAG
         assert not (tmp_path / "artifacts" / "text.txt").exists()
@@ -401,6 +447,245 @@ class TestHtmlText:
         assert refused.error_code == "artifact_overwritten"
         assert rewritten.error_code is None
         assert artifact_text(tmp_path, "text.txt") == "New\n"
+
+
+SECTIONED = (
+    "<html><head><title>Guide</title></head><body><nav><h2>Menu</h2></nav><main>"
+    "<p>Read this first.</p>"
+    "<h2>Overview</h2><p>What it is.</p>"
+    "<h2>Request <code>Methods</code></h2><p>GET and POST.</p><h3>Safe methods</h3><p>GET is safe.</p>"
+    "<h1>Part two</h1><p>Between.</p>"
+    "<h2>Status Codes</h2><p>200 and 404.</p>"
+    "</main></body></html>"
+)
+SECTIONED_OUTLINE = (
+    "0. (text before the first heading)\n1. Overview\n2. Request Methods\n3. Part two\n4. Status Codes\n"
+)
+
+
+class TestHtmlOutline:
+    def test_the_outline_numbers_the_sections_and_its_output_is_their_count(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        result = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert result.error_code is None
+        assert result.output_text == "4"
+        assert artifact_text(tmp_path, "outline.txt") == SECTIONED_OUTLINE
+
+    def test_section_0_is_listed_only_when_it_carries_text(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main> <h2>Only</h2><p>x</p></main>"))
+
+        result = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert result.output_text == "1"
+        assert artifact_text(tmp_path, "outline.txt") == "1. Only\n"
+
+    def test_a_page_with_no_headings_has_0_sections_and_lists_its_text_as_section_0(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<pre>legacy text</pre>"))
+
+        result = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert result.error_code is None
+        assert result.output_text == "0"
+        assert artifact_text(tmp_path, "outline.txt") == "0. (text before the first heading)\n"
+
+    def test_the_heading_tag_sets_the_level_and_lower_headings_stay_inside(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        h1 = html_outline_to_artifact(
+            source_artifact_name="page", artifact_name="h1", state=state, heading_tag="H1", artifact_path="h1.txt"
+        )
+        h3 = html_outline_to_artifact(
+            source_artifact_name="page", artifact_name="h3", state=state, heading_tag="h3", artifact_path="h3.txt"
+        )
+
+        assert h1.output_text == "1"
+        assert artifact_text(tmp_path, "h1.txt") == "0. (text before the first heading)\n1. Part two\n"
+        assert h3.output_text == "5"
+        assert "3. Safe methods\n" in artifact_text(tmp_path, "h3.txt")
+
+    def test_a_heading_without_text_is_listed_as_such(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><h2><img src='x'></h2><p>body</p></main>"))
+
+        html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert artifact_text(tmp_path, "outline.txt") == "1. (heading without text)\n"
+
+    def test_an_empty_heading_the_markup_never_closes_is_a_section_of_its_own(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><h2><h2>B</h2><p>x</p></main>"))
+
+        result = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert result.output_text == "2"
+        assert artifact_text(tmp_path, "outline.txt") == "1. (heading without text)\n2. B\n"
+
+    def test_a_heading_the_markup_never_closes_ends_its_title_at_the_next_block(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><h2>Open<p>text</p><h2>Next</h2></main>"))
+
+        html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert artifact_text(tmp_path, "outline.txt") == "1. Open\n2. Next\n"
+
+    def test_the_container_is_chosen_as_for_the_text_and_its_codes_are_shared(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<div><h2>A</h2></div>"))
+
+        no_tag = html_outline_to_artifact(
+            source_artifact_name="page", artifact_name="outline", state=state, tags=["main"]
+        )
+        invalid = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state, tags=[])
+        absent = html_outline_to_artifact(source_artifact_name="absent", artifact_name="outline", state=state)
+        implied = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert no_tag.error_code == HTML_TEXT_NO_TAG
+        assert invalid.error_code == HTML_TEXT_INVALID_TAGS
+        assert absent.error_code == "artifact_not_found"
+        assert implied.error_code is None
+        assert artifact_text(tmp_path, "outline.txt") == "1. A\n"
+
+    def test_a_container_with_no_visible_text_is_an_error(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><script>x()</script></main>"))
+
+        result = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+
+        assert result.error_code == HTML_TEXT_EMPTY
+
+    @pytest.mark.parametrize("heading_tag", ["h7", "p", "", 2])
+    def test_a_heading_tag_other_than_h1_to_h6_fails_the_run(self, build_state, tmp_path, heading_tag):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        with pytest.raises(FunctionRuntimeError):
+            html_outline_to_artifact(
+                source_artifact_name="page", artifact_name="outline", state=state, heading_tag=heading_tag
+            )
+
+    def test_an_existing_outline_is_refused_unless_overwrite_is_allowed(self, build_state, tmp_path):
+        artifacts = html_artifact(tmp_path, SECTIONED)
+        artifacts["outline"] = WorkflowArtifact(Path("outline.txt"), datetime.now(tz=UTC), description="old")
+        (tmp_path / "artifacts" / "outline.txt").write_text("Old\n", encoding="utf-8")
+        state = build_state(artifacts)
+
+        refused = html_outline_to_artifact(source_artifact_name="page", artifact_name="outline", state=state)
+        rewritten = html_outline_to_artifact(
+            source_artifact_name="page", artifact_name="outline", state=state, allow_overwrite=True
+        )
+
+        assert refused.error_code == "artifact_overwritten"
+        assert rewritten.error_code is None
+        assert artifact_text(tmp_path, "outline.txt") == SECTIONED_OUTLINE
+
+
+class TestHtmlSections:
+    def test_the_chosen_sections_are_written_in_document_order_under_their_headings(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        result = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=[4, 2, 4], state=state
+        )
+
+        assert result.error_code is None
+        assert result.output_text == "2, 4"
+        assert artifact_text(tmp_path, "text.txt") == (
+            "Request Methods\n\nGET and POST.\n\nSafe methods\n\nGET is safe.\n\nStatus Codes\n\n200 and 404.\n"
+        )
+
+    def test_a_higher_heading_ends_a_section_and_starts_its_own(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        html_sections_to_artifact(source_artifact_name="page", artifact_name="text", sections=[3], state=state)
+
+        assert artifact_text(tmp_path, "text.txt") == "Part two\n\nBetween.\n"
+
+    def test_section_0_is_the_text_before_the_first_heading(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        html_sections_to_artifact(source_artifact_name="page", artifact_name="text", sections=[0], state=state)
+
+        assert artifact_text(tmp_path, "text.txt") == "Read this first.\n"
+
+    def test_the_text_is_rendered_as_by_html_text(self, build_state, tmp_path):
+        html = "<main><h2>Code</h2><pre>def f():\n    return 1</pre><p>a &amp; b<br>c</p></main>"
+        state = build_state(html_artifact(tmp_path, html))
+
+        html_sections_to_artifact(source_artifact_name="page", artifact_name="text", sections=[1], state=state)
+
+        assert artifact_text(tmp_path, "text.txt") == extract_html_text(html, ("main",))[1] + "\n"
+
+    def test_the_heading_tag_cuts_as_in_the_outline(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=[3], state=state, heading_tag="h3"
+        )
+
+        assert artifact_text(tmp_path, "text.txt") == "Safe methods\n\nGET is safe.\n"
+
+    @pytest.mark.parametrize("sections", [["2"], [True], [1.0], [None], "2", 2, {"sections": [2]}, None, [[2]]])
+    def test_anything_but_a_list_of_integers_is_invalid(self, build_state, tmp_path, sections):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        result = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=sections, state=state
+        )
+
+        assert result.error_code == HTML_SECTIONS_INVALID
+        assert not (tmp_path / "artifacts" / "text.txt").exists()
+
+    @pytest.mark.parametrize("sections", [[5], [-1], [1, 9]])
+    def test_a_number_outside_the_outline_is_out_of_range(self, build_state, tmp_path, sections):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        result = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=sections, state=state
+        )
+
+        assert result.error_code == HTML_SECTIONS_OUT_OF_RANGE
+        assert not (tmp_path / "artifacts" / "text.txt").exists()
+
+    def test_section_0_without_text_is_out_of_range(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><h2>Only</h2><p>x</p></main>"))
+
+        result = html_sections_to_artifact(source_artifact_name="page", artifact_name="text", sections=[0], state=state)
+
+        assert result.error_code == HTML_SECTIONS_OUT_OF_RANGE
+
+    def test_an_empty_choice_is_none_chosen(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        result = html_sections_to_artifact(source_artifact_name="page", artifact_name="text", sections=[], state=state)
+
+        assert result.error_code == HTML_SECTIONS_NONE_CHOSEN
+        assert not (tmp_path / "artifacts" / "text.txt").exists()
+
+    def test_the_container_codes_are_shared(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<div><h2>A</h2></div>"))
+
+        no_tag = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=[1], state=state, tags=["main"]
+        )
+        absent = html_sections_to_artifact(
+            source_artifact_name="absent", artifact_name="text", sections=[1], state=state
+        )
+
+        assert no_tag.error_code == HTML_TEXT_NO_TAG
+        assert absent.error_code == "artifact_not_found"
+
+    def test_an_existing_text_artifact_is_refused_unless_overwrite_is_allowed(self, build_state, tmp_path):
+        artifacts = html_artifact(tmp_path, SECTIONED)
+        artifacts["text"] = WorkflowArtifact(Path("text.txt"), datetime.now(tz=UTC), description="old text")
+        (tmp_path / "artifacts" / "text.txt").write_text("Old\n", encoding="utf-8")
+        state = build_state(artifacts)
+
+        refused = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=[1], state=state
+        )
+        rewritten = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=[1], state=state, allow_overwrite=True
+        )
+
+        assert refused.error_code == "artifact_overwritten"
+        assert rewritten.error_code is None
+        assert artifact_text(tmp_path, "text.txt") == "Overview\n\nWhat it is.\n"
 
 
 class TestItLoadsAsAnExternalModule:

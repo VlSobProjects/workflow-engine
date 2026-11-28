@@ -31,7 +31,13 @@ from workflow_engine_content.pdf import (
 )
 
 PDF_MODULE = "workflow_engine_content.pdf"
-PACKAGE_FUNCTIONS = ("fetch_url_to_artifact", "html_text_to_artifact", "write_pdf_artifact")
+PACKAGE_FUNCTIONS = (
+    "fetch_url_to_artifact",
+    "html_text_to_artifact",
+    "html_outline_to_artifact",
+    "html_sections_to_artifact",
+    "write_pdf_artifact",
+)
 DASH, LEFT_QUOTE, RIGHT_QUOTE = "\u2014", "\u201c", "\u201d"
 
 

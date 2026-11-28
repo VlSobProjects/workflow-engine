@@ -5,8 +5,10 @@ The shipped definition is run end to end through the CLI with the content add-on
 adapter, so the run reaches no network. One run covers the three ways a page reaches the digest: read
 and summarized at once, refused by the model as too large and summarized part by part, and skipped
 because its address answers with an error. The headings-first variant is run the same way over the
-four ways it adds or changes: the sections chosen from the headings, a page with no headings read
-whole, a page left out as off the topic, and a page skipped on an error. In both, every entry and its
+ways it adds or changes: the sections chosen by number from the outline and only their text read, a
+page with no headings read whole, a page left out as off the topic, a page skipped on an error, a
+choice outside the outline degrading to the whole page, and chosen sections still too large split
+part by part. In both, every entry and its
 source line is written by the engine from the entry template, and the editor writes only the title and
 the opening paragraph.
 """
@@ -31,12 +33,12 @@ SMALL_PAGE = "<html><body><nav>Menu</nav><main><h1>Release one</h1><p>The first 
 # Two paragraphs of 5000 characters: two parts of the 6000 character budget the definition declares.
 BIG_PAGE = f"<html><body><main><p>{'A' * 5000}</p><p>{'B' * 5000}</p></main></body></html>"
 
-# A page of two sections under 'h2' headings, one of them chosen by the scripted plan.
+# A page whose outline is '1. Releases', '2. New features', '3. Credits'; the scripted plan chooses 2.
 SECTIONED_PAGE = (
     "<html><body><main><h1>Releases</h1><h2>New features</h2><p>A faster parser.</p>"
     "<h2>Credits</h2><p>Thanks to everyone.</p></main></body></html>"
 )
-# A legacy page: a bare 'pre' fragment with no 'body', no 'main' and no 'h2'.
+# A legacy page: a bare 'pre' fragment with no 'body' tags, no 'main' and no heading, read from its implied body.
 LEGACY_PAGE = "<pre>Request for Comments: 1\n\n   The legacy text.</pre>"
 OFF_TOPIC_PAGE = "<html><body><main><h2>Opening hours</h2><p>Nine to five.</p></main></body></html>"
 
@@ -246,11 +248,15 @@ class TestDocumentationDigest:
         assert "digest_pdf" not in artifacts_of(response)
 
 
+def plan_reply(*numbers: object) -> str:
+    return json.dumps({"sections": list(numbers)})
+
+
 HEADINGS_REPLIES: list[object] = [
-    "New features",
+    plan_reply(2),
     page_reply("New features", "A faster parser."),
     page_reply("Request for Comments 1", "The legacy text."),
-    "IRRELEVANT",
+    plan_reply(),
     EDITOR_REPLY,
 ]
 
@@ -285,23 +291,63 @@ class TestDocumentationDigestHeadingsFirst:
         assert editor_entries(response) == "\n\n".join(headings_first_entries(site))
         assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "SUMMARIZE", "PLAN", "COMPOSE"]
 
-    def test_the_plan_reads_the_headings_and_the_summary_its_chosen_sections(self, site, tmp_path, capsys):
+    def test_the_plan_reads_the_outline_and_the_summary_only_the_chosen_sections(self, site, tmp_path, capsys):
         workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
 
         _, response = run_digest(workspace, [f"{site}/sections", f"{site}/legacy"], capsys, HEADINGS_FIRST)
 
         plan = text_of(response, "PLAN.prompt.1.1")
-        assert "Headings:\nNew features\n\nCredits\n" in plan
+        assert "Outline:\n1. Releases\n2. New features\n3. Credits\n" in plan
         assert "A faster parser." not in plan
         summary = text_of(response, "SUMMARIZE.prompt.1.1")
-        assert "leave out the rest:\nNew features\n" in summary
-        assert "Thanks to everyone." in summary
+        assert "Text:\nNew features\n\nA faster parser.\n" in summary
+        assert "Thanks to everyone." not in summary
 
-    def test_a_page_with_no_headings_is_read_whole_from_its_pre(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
+    def test_a_page_with_no_headings_is_read_whole_from_its_implied_body(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, [*HEADINGS_REPLIES[:3], EDITOR_REPLY])
 
         _, response = run_digest(workspace, [f"{site}/sections", f"{site}/legacy"], capsys, HEADINGS_FIRST)
 
+        assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "SUMMARIZE", "COMPOSE"]
         summary = text_of(response, "SUMMARIZE.prompt.2.1")
-        assert "leave out the rest:\nthe whole page\n" in summary
-        assert "The legacy text." in summary
+        assert "Text:\nRequest for Comments: 1\n\n   The legacy text.\n" in summary
+
+    @pytest.mark.parametrize("choice", [plan_reply(9), plan_reply("2"), plan_reply(True)])
+    def test_a_choice_outside_the_outline_reads_the_page_whole(self, site, tmp_path, capsys, choice):
+        workspace = build_workspace(tmp_path, [choice, page_reply("Releases", "Two sections."), EDITOR_REPLY])
+        sections = f"{site}/sections"
+
+        code, response = run_digest(workspace, [sections], capsys, HEADINGS_FIRST)
+
+        assert code == 0, response
+        assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "COMPOSE"]
+        summary = text_of(response, "SUMMARIZE.prompt.1.1")
+        assert "A faster parser." in summary
+        assert "Thanks to everyone." in summary
+        assert text_of(response, "digest_md") == digest_of(entry(sections, "Releases", "Two sections."))
+
+    def test_chosen_sections_still_too_large_are_split_part_by_part(self, site, tmp_path, capsys):
+        replies: list[object] = [
+            plan_reply(2),
+            OVERFLOW,
+            "A part of the new features.",
+            page_reply("New features", "A faster parser."),
+            EDITOR_REPLY,
+        ]
+        workspace = build_workspace(tmp_path, replies)
+        sections = f"{site}/sections"
+
+        code, response = run_digest(workspace, [sections], capsys, HEADINGS_FIRST)
+
+        assert code == 0, response
+        assert called_nodes(workspace, response) == [
+            "PLAN",
+            "SUMMARIZE",
+            "SUMMARIZE_CHUNK",
+            "SUMMARIZE_PARTS",
+            "COMPOSE",
+        ]
+        part = text_of(response, "SUMMARIZE_CHUNK.prompt.1.1")
+        assert "A faster parser." in part
+        assert "Thanks to everyone." not in part
+        assert text_of(response, "digest_md") == digest_of(entry(sections, "New features", "A faster parser."))

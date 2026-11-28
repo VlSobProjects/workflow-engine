@@ -155,10 +155,11 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 
 ## Implementation notes
 
-- The package is `workflow_engine_content`. Naming it registers `fetch_url_to_artifact` and
-  `html_text_to_artifact`; the PDF component `write_pdf_artifact` lives in
-  `workflow_engine_content.pdf`, named in `external_modules` on its own. Naming only the submodule
-  also imports the package, so the two standard-library components register with it.
+- The package is `workflow_engine_content`. Naming it registers `fetch_url_to_artifact`,
+  `html_text_to_artifact`, `html_outline_to_artifact` and `html_sections_to_artifact`; the PDF
+  component `write_pdf_artifact` lives in `workflow_engine_content.pdf`, named in
+  `external_modules` on its own. Naming only the submodule also imports the package, so the
+  standard-library components register with it.
 - Fetch: a GET with its own redirect loop instead of the `urllib` handler, which accepts a
   redirect to `ftp` and counts against fixed limits of its own. The closed set is
   `fetch_timeout`, `fetch_connection_error`, `fetch_http_status`, `fetch_body_too_large`,
@@ -172,10 +173,30 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   `br` a line, `pre` keeps its whitespace, and `script`, `style`, `noscript`, `template` are
   dropped with their content. The codes are `html_text_no_tag`, `html_text_empty` (a tag that
   occurs with no visible text), `html_text_invalid_tags`, `html_text_read_error`,
-  `html_text_write_error`. The output text is the tag that gave the text.
-- Both standard-library components write through the ADR 020 artifact write, so a name or path
+  `html_text_write_error`. The output text is the tag that gave the text. The implied body is
+  collected in the same pass: where `body` is listed and the markup has no `body` tag, the text
+  outside `head` and `title` is the body, so a listed `body` always occurs, the output text stays
+  `body` and a tag after it in the list is never reached; a list without `body` behaves as before.
+  A `head` whose end tag is omitted ends, as in HTML, at the first start tag or visible text that
+  cannot sit in it (anything but `base`, `link`, `meta`, `noscript`, `script`, `style`, `template`,
+  `title`).
+- Sections: `html_outline_to_artifact` and `html_sections_to_artifact` live in the module
+  `html_sections`, on the parse, the container choice and the rendering of the HTML text, which
+  marks where every heading starts and ends. A heading of `heading_tag` (default `h2`) or a higher
+  level starts a section, so an `h1` between two `h2` starts a section of its own rather than leaving
+  its text in none. The outline is one line per section, `3. Request Methods`, section `0` listed as
+  `0. (text before the first heading)` only when it carries text and a heading with none as
+  `(heading without text)`, an empty heading the markup never closes being one of its own; its
+  output text is the number of headed sections, `0` for a page with no headings. `sections` must be a list of integers, a boolean or a string of digits being
+  `html_sections_invalid`; a number the outline does not list is `html_sections_out_of_range`, an
+  empty list `html_sections_none_chosen`, checked before the page is read. The chosen sections are
+  written in document order, a repeated number once, joined by an empty line, and the output text is
+  the numbers written, `2, 4`. Both share the codes of the HTML text for the list, the source, the
+  container and the write, and `allow_overwrite`; a `heading_tag` other than `h1` to `h6` is a
+  configuration fault (`FunctionRuntimeError`).
+- The standard-library components write through the ADR 020 artifact write, so a name or path
   conflict reads `artifact_overwritten` or `artifact_path_conflict` as for every composed artifact.
-- Both take an opt-in `allow_overwrite`, added in session `2026-11-27-implementation-3` with the
+- They take an opt-in `allow_overwrite`, added in session `2026-11-27-implementation-3` with the
   owner's approval, because a node that runs once per page of a list writes the same name on every
   pass and nothing in a definition gives a pass a name of its own. It rewrites only the artifact the
   name already registers at the same path, recorded as an `overwritten` artifact event; an existing
@@ -200,10 +221,15 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   definitions, its source line carrying the address the run fetched, and the editor model answers
   only the title and the opening paragraph, assembled with the entries by
   `render_template_to_artifact` from `documentation-digest.tmpl`.
+- The headings-first variant reads a page by its sections: its plan node answers `sections` typed
+  `list` from the outline; `html_sections_none_chosen` routes an off-topic page to the skip,
+  `html_sections_invalid` and `html_sections_out_of_range` and an outline of `0` sections to reading
+  the page whole, and its tag list is `main`, `article`, `body` without `pre`.
 - Test surface: the fetch against a loopback server only (every code, both size checks, the
-  redirect bound, the user agent); the HTML text per rule; the Markdown subset and inline markup
-  per rule; the PDF as written bytes with the font embedded; the load of the package, of the
-  submodule and of the submodule without its library.
+  redirect bound, the user agent); the HTML text and the implied body per rule; the outline and
+  the sections per rule; the Markdown subset and inline markup per rule; the PDF as written bytes
+  with the font embedded; the load of the package, of the submodule and of the submodule without
+  its library.
 
 ## Change log
 - 2026-11-27: opened as Draft in session `2026-11-27-architecture-2`.
@@ -226,3 +252,6 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   function `render_template_to_param`, which enters the core under ADR 020, not this decision.
 - 2026-11-28: session `2026-11-28-implementation-3` rebuilt both digest definitions on
   `render_template_to_param` and recorded in the implementation notes how the example uses it.
+- 2026-11-28: session `2026-11-28-implementation-4` built the implied body and the two section
+  functions, rebuilt the headings-first variant on them without `pre`, and recorded their codes and
+  defaults in the implementation notes.

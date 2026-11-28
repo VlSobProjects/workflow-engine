@@ -27,7 +27,7 @@ template they vary — the "Variants" section of
 
 | Variant | What it adds |
 | --- | --- |
-| `documentation-digest-headings-first.json` | A model reading each page's `h2` headings first, choosing the sections the summary keeps to or leaving an off-topic page out |
+| `documentation-digest-headings-first.json` | A model reading each page's numbered `h2` outline first, choosing by number the sections whose text alone is summarized, or leaving an off-topic page out |
 
 ## What holds for all of them
 

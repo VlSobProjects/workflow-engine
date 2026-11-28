@@ -95,7 +95,7 @@
           "guard": {
             "no_error": true
           },
-          "next": "HEADINGS"
+          "next": "OUTLINE"
         },
         {
           "errors": [
@@ -121,16 +121,18 @@
       ]
     },
     {
-      "id": "HEADINGS",
+      "id": "OUTLINE",
       "action_type": "function",
       "action_parameters": {
-        "function_name": "html_text_to_artifact",
+        "function_name": "html_outline_to_artifact",
         "function_parameters": {
           "source_artifact_name": "page_html",
-          "artifact_name": "page_headings",
-          "artifact_path": "work/headings.txt",
+          "artifact_name": "page_outline",
+          "artifact_path": "work/outline.txt",
           "tags": [
-            "h2"
+            "main",
+            "article",
+            "body"
           ],
           "allow_overwrite": true
         }
@@ -138,46 +140,43 @@
       "transitions": [
         {
           "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "equals": "0"
+              }
+            ]
+          },
+          "next": "EXTRACT"
+        },
+        {
+          "guard": {
             "no_error": true
           },
-          "next": "READ_HEADINGS"
+          "next": "READ_OUTLINE"
         },
         {
           "errors": [
             "html_text_no_tag",
             "html_text_empty"
           ],
-          "next": "NO_HEADINGS"
+          "next": "SKIP_PAGE"
         },
         {
-          "fail": "headings_not_written"
+          "fail": "outline_not_written"
         }
       ]
     },
     {
-      "id": "NO_HEADINGS",
-      "action_type": "function",
-      "action_parameters": {
-        "function_name": "echo_value",
-        "function_parameters": {
-          "value": "the whole page"
-        }
-      },
-      "save_as": "focus",
-      "transitions": [
-        {
-          "next": "EXTRACT"
-        }
-      ]
-    },
-    {
-      "id": "READ_HEADINGS",
+      "id": "READ_OUTLINE",
       "action_type": "function",
       "action_parameters": {
         "function_name": "read_text_file",
         "function_parameters": {
-          "file_path": "artifact.page_headings",
-          "param_name": "page_headings"
+          "file_path": "artifact.page_outline",
+          "param_name": "page_outline"
         }
       },
       "transitions": [
@@ -188,7 +187,7 @@
           "next": "PLAN"
         },
         {
-          "fail": "headings_not_read"
+          "fail": "outline_not_read"
         }
       ]
     },
@@ -197,36 +196,24 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. Below are the section headings of one page, in order.\n\nAddress: ${param.cur_url}\n\nHeadings:\n${param.page_headings}\n\nIf no section of this page can matter to a reader of a digest of ${param.topic}, answer exactly IRRELEVANT. Otherwise answer with the headings of the sections that matter most, at most eight, copied exactly as given, one per line, and nothing else.",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the outline of one page: its sections in order, each with its number.\n\nAddress: ${param.cur_url}\n\nOutline:\n${param.page_outline}\n\nChoose the sections that matter to a reader of a digest of ${param.topic}, at most eight. Answer as a JSON object with exactly one member: \"sections\", the list of the numbers of the chosen sections, for example {\"sections\": [1, 3]}, or an empty list when no section of this page matters to the topic. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
-            "name": "focus",
-            "description": "The headings to focus on, one per line, or IRRELEVANT"
+            "name": "sections",
+            "type": "list",
+            "description": "The numbers of the chosen sections, an empty list when none matters to the topic"
           }
         ],
-        "format": "text",
+        "format": "json",
         "record": true
       },
       "max_attempts": 3,
       "transitions": [
         {
           "guard": {
-            "all_of": [
-              {
-                "no_error": true
-              },
-              {
-                "starts_with": "IRRELEVANT"
-              }
-            ]
-          },
-          "next": "SKIP_IRRELEVANT"
-        },
-        {
-          "guard": {
             "no_error": true
           },
-          "next": "EXTRACT"
+          "next": "SECTIONS"
         },
         {
           "errors": [
@@ -242,10 +229,54 @@
           "errors": [
             "context_overflow"
           ],
-          "next": "NO_HEADINGS"
+          "next": "EXTRACT"
         },
         {
           "fail": "plan_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SECTIONS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_sections_to_artifact",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "artifact_name": "page_text",
+          "artifact_path": "work/page.txt",
+          "sections": "param.sections",
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ],
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_TEXT"
+        },
+        {
+          "errors": [
+            "html_sections_none_chosen"
+          ],
+          "next": "SKIP_IRRELEVANT"
+        },
+        {
+          "errors": [
+            "html_sections_invalid",
+            "html_sections_out_of_range",
+            "html_text_empty"
+          ],
+          "next": "EXTRACT"
+        },
+        {
+          "fail": "sections_not_written"
         }
       ]
     },
@@ -278,8 +309,7 @@
           "tags": [
             "main",
             "article",
-            "body",
-            "pre"
+            "body"
           ]
         }
       },
@@ -329,7 +359,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nFocus on these sections of the page and leave out the rest:\n${param.focus}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it: the sections chosen for the digest, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",
@@ -440,7 +470,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nFocus on these sections of the page and leave out the rest:\n${param.focus}\n\nIf this part holds none of them, answer exactly: nothing relevant. Otherwise pick out what matters to a reader of a digest of ${param.topic} in this part and summarize it in at most 80 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nPick out what matters to a reader of a digest of ${param.topic} in this part and summarize it in at most 80 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
         "answer": [
           {
             "name": "part_summary",
@@ -507,7 +537,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order:\n${param.part_summaries}\n\nIgnore the parts that read \"nothing relevant\". Merge the rest into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order:\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",

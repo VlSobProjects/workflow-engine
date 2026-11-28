@@ -79,7 +79,9 @@ as an empty string, and per address:
    once more; any other failed fetch sends the page to `SKIP_PAGE`.
 2. `EXTRACT` — `html_text_to_artifact` writes the visible text of the first of `main`, `article`,
    `body` that occurs to the working artifact `page_text`: navigation outside `main` and every
-   script, style and tag are gone. A page with none of the tags, or with no text in the one found,
+   script, style and tag are gone. `body` is the body of the document as HTML defines it, so a page
+   whose markup omits the `body` tags — a bare fragment such as the older RFC pages — is read from
+   the text outside `head` and `title` rather than skipped. A page with no text in the tag found
    goes to `SKIP_PAGE`.
 3. `READ_TEXT` puts the text on the bus, and `SUMMARIZE` asks, in `format: json`, for
    `page_title`, a heading of at most ten words, and `page_summary`, a summary of at most 150 words.
@@ -130,33 +132,38 @@ document should not.
 ## Variant: the headings first
 
 `documentation-digest-headings-first.json` ships beside the base definition, a run of its own with
-the same inputs and deliverables. Before a page's text is taken, it reads the page's `h2` headings
-and lets the model choose what to read the page for:
+the same inputs and deliverables. Before a page's text is taken, it gives the model the page's
+outline and reads only the sections the model chose:
 
 | Node | What it does |
 | --- | --- |
-| `HEADINGS` | `html_text_to_artifact` with `tags: ["h2"]` writes the headings of the page, one per paragraph, to the working artifact `page_headings` |
-| `READ_HEADINGS` | Reads them onto the bus |
-| `PLAN` | An `llm` call answers with the headings of at most eight sections that matter to `topic`, or `IRRELEVANT` when none does |
-| `SKIP_IRRELEVANT` | A page answered `IRRELEVANT` enters the digest under its address with the line "This page was left out as not relevant to the topic.", and its text is never taken |
-| `NO_HEADINGS` | A page with no `h2`, or headings the model refuses as too large, is read for "the whole page" |
+| `OUTLINE` | `html_outline_to_artifact` writes the numbered `h2` headings of the first of `main`, `article`, `body` — a line such as `3. Request Methods` — to the working artifact `page_outline`; its output text is the number of sections |
+| `READ_OUTLINE` | Reads the outline onto the bus |
+| `PLAN` | An `llm` call answers `{"sections": [...]}` in `format: json`, the numbers of at most eight sections that matter to `topic`, the list typed `list`; an empty list means none does |
+| `SECTIONS` | `html_sections_to_artifact` writes the text of the chosen sections, in document order and each under its heading, to `page_text` |
+| `SKIP_IRRELEVANT` | An empty choice, `html_sections_none_chosen`, enters the page under its address with the line "This page was left out as not relevant to the topic.", and no summary call is made |
 
-The chosen headings are named in the prompts of `SUMMARIZE` and `SUMMARIZE_CHUNK`, which leave out
-the rest of the page, and a part that holds none of them is summarized as "nothing relevant" and
-ignored by `SUMMARIZE_PARTS`. `EXTRACT` lists `pre` after `main`, `article` and `body`, so a legacy
-page that is a bare `pre` fragment with no `body` — the older RFC pages — is read rather than
-skipped. The entries, the editor's two answers and the assembled document are those of the base
-definition, from the same two templates.
+The rest is the base definition's: `READ_TEXT` and `SUMMARIZE` read the text `SECTIONS` wrote, and
+the split stays the guard for chosen sections still over the model's window. The page is read whole
+by `EXTRACT` — the base definition's step, with the same three tags — when its outline counts `0`
+sections, a page with no `h2`; when the model refuses the outline as too large; and when its choice
+is not a list of numbers of the outline (`html_sections_invalid`, `html_sections_out_of_range`). A
+reply that is not a JSON object with a list is `llm_answer_invalid` and retried. A section runs to
+the next heading of the same or a higher level, so the `h3` under an `h2` stay inside it, and an `h1`
+between two `h2` starts a section of its own. The text before the first heading is section `0`,
+listed only when it carries text. The entries, the editor's two answers and the assembled document
+are those of the base definition, from the same two templates.
 
 What the variant buys and what it does not:
 
-- It narrows the summaries to what the topic asks for and leaves an off-topic page out with one
-  call, but it saves no call on a page it reads: the whole text still reaches the model, and a large
-  page is still split part by part. Sending only the chosen sections would take a component that
-  cuts a page into the text under each heading, which the content add-on does not have.
-- `PLAN` reads its answer only as text named in the next prompts; a model that numbers the headings
-  or adds a bullet costs nothing here, but no step relies on the headings being copied exactly.
-- A page whose headings are `h3` or deeper, or sit in other tags, has no `h2` and is read whole.
+- A page with headings costs one plan call over its outline and one summary call over the chosen
+  sections alone, so a large page whose chosen sections fit the window is no longer split part by
+  part, and an off-topic page costs the plan call only.
+- The model chooses by number, never by heading text, so a reworded or numbered heading cannot miss:
+  code cuts the page, and a choice outside the outline degrades to reading the page whole rather
+  than failing.
+- A page whose headings are `h3` or deeper, or not heading tags at all, has no `h2` and is read
+  whole; a definition reading such a site names another `heading_tag`.
 
 ## What the tests cover
 
@@ -168,9 +175,12 @@ engine's source lines, and the PDF delivered; a source line the editor's answer 
 model given the text of `main` without the navigation or the markup; the two working artifacts
 serving every page; and the run failing under `digest_unavailable` with no document when the editor
 call fails. The headings-first variant runs the same way over four pages: one read for the section
-the plan chose, its prompt carrying the headings and not the text; a bare `pre` page with no headings
-read whole; one answered `IRRELEVANT` and left out without a summary call; and one answering 404 —
-all four entries reaching the editor in order, with the Markdown assembled exactly and the PDF
-delivered. The function `render_template_to_param` itself is covered rule by rule in
-`tests/test_adr020_output_functions.py`. A live run against a real model and real pages is not part
+the plan chose by number, the plan's prompt carrying the outline and not the text and the summary's
+the chosen section without the other; a bare `pre` page with no headings read whole from its implied
+body without a plan call; one answered with an empty list and left out without a summary call; and
+one answering 404 — all four entries reaching the editor in order, with the Markdown assembled
+exactly and the PDF delivered. Further runs show a choice outside the outline, a string of digits or
+a boolean reading the page whole, and chosen sections refused as too large split part by part. The
+section functions are covered rule by rule in `tests/test_adr023_content_package.py`, and
+`render_template_to_param` in `tests/test_adr020_output_functions.py`. A live run against a real model and real pages is not part
 of the suite.

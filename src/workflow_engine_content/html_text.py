@@ -7,6 +7,12 @@ same pass keeps the order of the list a choice made after reading, not a second 
 Block elements end a paragraph and ``br`` ends a line, so the text keeps the paragraph breaks that
 ``split_text_to_deque`` cuts on; whitespace inside a paragraph is collapsed as a browser collapses it,
 except inside ``pre``, which is kept as written.
+
+``body`` names the body of the document as HTML defines it: where the markup omits its tags, the
+visible text outside ``head`` and ``title`` is the body, collected in the same pass. A ``head`` whose
+end tag is omitted ends, as in HTML, at the first start tag or visible text that cannot sit in it. The
+pass also marks where every heading starts and ends, which the section components of ``html_sections`` cut on;
+the rendering reads past the marks.
 """
 
 from __future__ import annotations
@@ -42,8 +48,18 @@ _BLOCK: Final[frozenset[str]] = frozenset(
     }
 )  # fmt: skip
 _CELL: Final[frozenset[str]] = frozenset({"td", "th"})
+HEADINGS: Final[tuple[str, ...]] = ("h1", "h2", "h3", "h4", "h5", "h6")
+_HEAD_CONTENT: Final[frozenset[str]] = frozenset(
+    {"base", "link", "meta", "noscript", "script", "style", "template", "title"}
+)
+"""Elements that may sit in ``head``; any other start tag, or visible text, ends a head left unclosed."""
 
-_TEXT, _PRE, _LINE, _PARAGRAPH = "text", "pre", "line", "paragraph"
+_TEXT, _PRE, _LINE = "text", "pre", "line"
+PARAGRAPH = "paragraph"
+HEADING_START, HEADING_END = "heading_start", "heading_end"
+"""Marks carrying the heading tag as their text; ``render_pieces`` reads past them."""
+
+Pieces = list[tuple[str, str]]
 
 
 class _CandidateTextParser(HTMLParser):
@@ -53,7 +69,11 @@ class _CandidateTextParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self._depth = dict.fromkeys(candidates, 0)
         self.occurred = dict.fromkeys(candidates, False)
-        self.pieces: dict[str, list[tuple[str, str]]] = {tag: [] for tag in candidates}
+        self.pieces: dict[str, Pieces] = {tag: [] for tag in candidates}
+        self.implied_body: Pieces = []
+        self._collect_implied_body = "body" in candidates
+        self._in_head = False
+        self._title_depth = 0
         self._dropped_depth = 0
         self._pre_depth = 0
 
@@ -61,6 +81,8 @@ class _CandidateTextParser(HTMLParser):
         for tag, depth in self._depth.items():
             if depth > 0:
                 self.pieces[tag].append((kind, text))
+        if self._collect_implied_body and not self._in_head and not self._title_depth:
+            self.implied_body.append((kind, text))
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _DROPPED:
@@ -68,12 +90,20 @@ class _CandidateTextParser(HTMLParser):
             return
         if self._dropped_depth:
             return
+        if tag == "head":
+            self._in_head = True
+        elif self._in_head and tag not in _HEAD_CONTENT:
+            self._in_head = False
+        if tag == "title":
+            self._title_depth += 1
         if tag in _BLOCK:
-            self._emit(_PARAGRAPH)
+            self._emit(PARAGRAPH)
         elif tag == "br":
             self._emit(_LINE)
         elif tag in _CELL:
             self._emit(_TEXT, " ")
+        if tag in HEADINGS:
+            self._emit(HEADING_START, tag)
         if tag == "pre":
             self._pre_depth += 1
         if tag in self._depth:
@@ -88,17 +118,26 @@ class _CandidateTextParser(HTMLParser):
             return
         if tag == "pre":
             self._pre_depth = max(0, self._pre_depth - 1)
+        if tag in HEADINGS:
+            self._emit(HEADING_END, tag)
         if tag in _BLOCK:
-            self._emit(_PARAGRAPH)
+            self._emit(PARAGRAPH)
         if tag in self._depth and self._depth[tag] > 0:
             self._depth[tag] -= 1
+        if tag == "head":
+            self._in_head = False
+        if tag == "title":
+            self._title_depth = max(0, self._title_depth - 1)
 
     def handle_data(self, data: str) -> None:
-        if not self._dropped_depth:
-            self._emit(_PRE if self._pre_depth else _TEXT, data)
+        if self._dropped_depth:
+            return
+        if self._in_head and not self._title_depth and data.strip():
+            self._in_head = False
+        self._emit(_PRE if self._pre_depth else _TEXT, data)
 
 
-def _render(pieces: list[tuple[str, str]]) -> str:
+def render_pieces(pieces: Pieces) -> str:
     """Join the collected pieces into paragraphs separated by an empty line."""
     paragraphs: list[str] = []
     lines: list[str] = []
@@ -121,11 +160,11 @@ def _render(pieces: list[tuple[str, str]]) -> str:
         lines.clear()
 
     for kind, text in pieces:
-        if kind == _PARAGRAPH:
+        if kind == PARAGRAPH:
             end_paragraph()
         elif kind == _LINE:
             end_line()
-        else:
+        elif kind in (_TEXT, _PRE):
             if kind == _PRE:
                 verbatim = True
             current.append(text)
@@ -145,15 +184,72 @@ def _normalized_tags(tags: object) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(normalized))
 
 
-def extract_html_text(html: str, tags: tuple[str, ...]) -> tuple[str | None, str]:
-    """Return the first tag of the list that occurs, or None, and the text it gives."""
+def select_container(html: str, tags: tuple[str, ...]) -> tuple[str | None, Pieces]:
+    """Return the first tag of the list that occurs, or None, and the pieces of its occurrences.
+
+    A listed 'body' always occurs, as in HTML: without its tags it is the implied body.
+    """
     parser = _CandidateTextParser(tags)
     parser.feed(html)
     parser.close()
     for tag in tags:
         if parser.occurred[tag]:
-            return tag, _render(parser.pieces[tag])
-    return None, ""
+            return tag, parser.pieces[tag]
+        if tag == "body":
+            return tag, parser.implied_body
+    return None, []
+
+
+def extract_html_text(html: str, tags: tuple[str, ...]) -> tuple[str | None, str]:
+    """Return the first tag of the list that occurs, or None, and the text it gives."""
+    tag, pieces = select_container(html, tags)
+    return tag, render_pieces(pieces)
+
+
+def read_container(
+    source_artifact_name: str, tags: object, state: StateReadOnlyView
+) -> tuple[str, Pieces] | ActionNodeOutput:
+    """Read an HTML artifact and choose its container by the tag list, or return the error value.
+
+    The shared front of every component that reads a page by its tags: the list checked, the source
+    read as UTF-8 and the container chosen, under the codes of 'html_text_to_artifact'.
+    """
+    candidates = DEFAULT_TAGS if tags is None else _normalized_tags(tags)
+    if candidates is None:
+        return ActionNodeOutput(
+            output_text="",
+            error_code=HTML_TEXT_INVALID_TAGS,
+            error_msg=f"'tags' must be a non-empty list of tag names, got {tags!r}.",
+        )
+    if not state.is_artifact_exist_by_name(source_artifact_name):
+        return ActionNodeOutput(
+            output_text="",
+            error_code=ARTIFACT_NOT_FOUND,
+            error_msg=f"Source artifact '{source_artifact_name}' is not registered.",
+        )
+    source = state.get_artifact_absolute_path(state.get_artifacts()[source_artifact_name])
+    try:
+        html = source.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as e:
+        return ActionNodeOutput(output_text="", error_code=HTML_TEXT_READ_ERROR, error_msg=str(e))
+
+    tag, pieces = select_container(html, candidates)
+    if tag is None:
+        return ActionNodeOutput(
+            output_text="",
+            error_code=HTML_TEXT_NO_TAG,
+            error_msg=f"None of the tags {list(candidates)} occurs in artifact '{source_artifact_name}'.",
+        )
+    return tag, pieces
+
+
+def empty_container(tag: str, source_artifact_name: str) -> ActionNodeOutput:
+    """The error value of a container that occurs with no visible text in it."""
+    return ActionNodeOutput(
+        output_text="",
+        error_code=HTML_TEXT_EMPTY,
+        error_msg=f"Tag '{tag}' of artifact '{source_artifact_name}' carries no visible text.",
+    )
 
 
 @register_function(
@@ -175,10 +271,13 @@ def html_text_to_artifact(
 
     The first tag of the list that occurs in the page gives the text: every occurrence of it, in
     document order, a nested occurrence counted once. The list defaults to 'main', 'article',
-    'body', so the whole body is the last entry of the default rather than a hidden fallback. Only
-    tag names are accepted - no classes, no selectors. Scripts, styles, 'noscript' and 'template'
-    are dropped with their content, and markup is dropped around its text. Block elements separate
-    paragraphs with an empty line, 'br' ends a line, and 'pre' keeps its whitespace.
+    'body', so the whole body is the last entry of the default rather than a hidden fallback. 'body'
+    names the body of the document as HTML defines it: a page whose markup omits the 'body' tags
+    still has one, the visible text outside 'head' and 'title', so a listed 'body' always occurs and
+    a tag listed after it is never reached. Only tag names are accepted - no classes, no selectors.
+    Scripts, styles, 'noscript' and 'template' are dropped with their content, and markup is dropped
+    around its text. Block elements separate paragraphs with an empty line, 'br' ends a line, and
+    'pre' keeps its whitespace.
     The output text is the tag that gave the text, so a guard can tell a page read from its 'main'
     from one that fell back to its 'body'.
     An unknown source name returns 'artifact_not_found', and a source that cannot be read as UTF-8
@@ -191,38 +290,13 @@ def html_text_to_artifact(
     the same path, one working artifact for every page; an existing name at another path is still
     refused.
     """
-    candidates = DEFAULT_TAGS if tags is None else _normalized_tags(tags)
-    if candidates is None:
-        return ActionNodeOutput(
-            output_text="",
-            error_code=HTML_TEXT_INVALID_TAGS,
-            error_msg=f"'tags' must be a non-empty list of tag names, got {tags!r}.",
-        )
-    if not state.is_artifact_exist_by_name(source_artifact_name):
-        return ActionNodeOutput(
-            output_text="",
-            error_code=ARTIFACT_NOT_FOUND,
-            error_msg=f"Source artifact '{source_artifact_name}' is not registered.",
-        )
-    source = state.get_artifact_absolute_path(state.get_artifacts()[source_artifact_name])
-    try:
-        html = source.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError) as e:
-        return ActionNodeOutput(output_text="", error_code=HTML_TEXT_READ_ERROR, error_msg=str(e))
-
-    tag, text = extract_html_text(html, candidates)
-    if tag is None:
-        return ActionNodeOutput(
-            output_text="",
-            error_code=HTML_TEXT_NO_TAG,
-            error_msg=f"None of the tags {list(candidates)} occurs in artifact '{source_artifact_name}'.",
-        )
+    container = read_container(source_artifact_name, tags, state)
+    if isinstance(container, ActionNodeOutput):
+        return container
+    tag, pieces = container
+    text = render_pieces(pieces)
     if not text:
-        return ActionNodeOutput(
-            output_text="",
-            error_code=HTML_TEXT_EMPTY,
-            error_msg=f"Tag '{tag}' of artifact '{source_artifact_name}' carries no visible text.",
-        )
+        return empty_container(tag, source_artifact_name)
 
     return write_text_artifact(
         artifact_name=artifact_name,
