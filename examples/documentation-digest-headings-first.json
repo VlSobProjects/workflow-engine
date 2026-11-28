@@ -359,7 +359,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it: the sections chosen for the digest, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it: the sections chosen for the digest, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",
@@ -540,7 +540,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",
@@ -646,7 +646,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are the editor of a digest of ${param.topic}. Below are its entries in Markdown, in the order the digest presents them: each is one page, with a heading, a summary and its source line. An entry that reads \"This page could not be read.\" marks a page that could not be read, and one that reads \"This page was left out as not relevant to the topic.\" a page left out as off the topic.\n\nEntries:\n${param.digest_entries}\n\nWrite the title of the digest and an opening paragraph of at most 60 words on what the pages have in common. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as one JSON string. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are the editor of a digest of ${param.topic}. Below are its entries in Markdown, in the order the digest presents them: each is one page, with a heading, a summary and its source line. An entry that reads \"This page could not be read.\" marks a page that could not be read, and one that reads \"This page was left out as not relevant to the topic.\" a page left out as off the topic.\n\nEntries:\n${param.digest_entries}\n\nWrite the title of the digest and an opening paragraph of at most 60 words on what the pages have in common. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "digest_title",
