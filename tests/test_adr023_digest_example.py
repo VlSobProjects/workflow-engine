@@ -4,7 +4,9 @@ The shipped definition is run end to end through the CLI with the content add-on
 `external_modules`, its pages served by a loopback server and its model steps answered by the `fake`
 adapter, so the run reaches no network. One run covers the three ways a page reaches the digest: read
 and summarized at once, refused by the model as too large and summarized part by part, and skipped
-because its address answers with an error.
+because its address answers with an error. The headings-first variant is run the same way over the
+four ways it adds or changes: the sections chosen from the headings, a page with no headings read
+whole, a page left out as off the topic, and a page skipped on an error.
 """
 
 import json
@@ -19,13 +21,30 @@ import pytest
 import workflow_engine.providers.fake_provider  # noqa: F401 - registers the `fake` adapter before any test runs
 from workflow_engine.cli.main import main
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "examples" / "documentation-digest.json"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+TEMPLATE = EXAMPLES / "documentation-digest.json"
+HEADINGS_FIRST = EXAMPLES / "documentation-digest-headings-first.json"
 
 SMALL_PAGE = "<html><body><nav>Menu</nav><main><h1>Release one</h1><p>The first release.</p></main></body></html>"
 # Two paragraphs of 5000 characters: two parts of the 6000 character budget the definition declares.
 BIG_PAGE = f"<html><body><main><p>{'A' * 5000}</p><p>{'B' * 5000}</p></main></body></html>"
 
-PAGES = {"/one": SMALL_PAGE, "/two": BIG_PAGE}
+# A page of two sections under 'h2' headings, one of them chosen by the scripted plan.
+SECTIONED_PAGE = (
+    "<html><body><main><h1>Releases</h1><h2>New features</h2><p>A faster parser.</p>"
+    "<h2>Credits</h2><p>Thanks to everyone.</p></main></body></html>"
+)
+# A legacy page: a bare 'pre' fragment with no 'body', no 'main' and no 'h2'.
+LEGACY_PAGE = "<pre>Request for Comments: 1\n\n   The legacy text.</pre>"
+OFF_TOPIC_PAGE = "<html><body><main><h2>Opening hours</h2><p>Nine to five.</p></main></body></html>"
+
+PAGES = {
+    "/one": SMALL_PAGE,
+    "/two": BIG_PAGE,
+    "/sections": SECTIONED_PAGE,
+    "/legacy": LEGACY_PAGE,
+    "/off": OFF_TOPIC_PAGE,
+}
 
 OVERFLOW = {"error": "context_overflow", "message": "exceeds the available context size"}
 NO_SUCH_MODEL = {"error": "permanent", "message": "no such model"}
@@ -87,11 +106,13 @@ def build_workspace(tmp_path: Path, replies: list[object]) -> dict[str, str]:
     return {"config": config.as_posix(), "runtime": (tmp_path / "runtime").as_posix()}
 
 
-def run_digest(workspace: dict[str, str], pages: list[str], capsys) -> tuple[int, dict[str, object]]:
+def run_digest(
+    workspace: dict[str, str], pages: list[str], capsys, template: Path = TEMPLATE
+) -> tuple[int, dict[str, object]]:
     argv = [
         "run",
         "--workflow-file",
-        TEMPLATE.as_posix(),
+        template.as_posix(),
         "--config",
         workspace["config"],
         "--json",
@@ -184,3 +205,60 @@ class TestDocumentationDigest:
         assert cast(dict[str, object], response["data"])["current_node"] == "COMPOSE"
         assert "digest_unavailable" in cast(dict[str, str], response["errors"])["COMPOSE"]
         assert "digest_pdf" not in artifacts_of(response)
+
+
+HEADINGS_REPLIES: list[object] = [
+    "New features",
+    "A faster parser.",
+    "The legacy text.",
+    "IRRELEVANT",
+    DIGEST,
+]
+
+
+class TestDocumentationDigestHeadingsFirst:
+    def test_the_run_delivers_the_composed_markdown_and_its_pdf(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
+        pages = [f"{site}/sections", f"{site}/legacy", f"{site}/off", f"{site}/missing"]
+
+        code, response = run_digest(workspace, pages, capsys, HEADINGS_FIRST)
+
+        assert code == 0, response
+        assert text_of(response, "digest_md") == DIGEST
+        assert Path(artifacts_of(response)["digest_pdf"]["path"]).read_bytes().startswith(b"%PDF-")
+
+    def test_every_page_reaches_the_editor_focused_read_whole_left_out_or_not_available(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
+        sections, legacy, off, missing = (f"{site}/{name}" for name in ("sections", "legacy", "off", "missing"))
+
+        _, response = run_digest(workspace, [sections, legacy, off, missing], capsys, HEADINGS_FIRST)
+
+        entries = json.loads(text_of(response, "COMPOSE.prompt.1.1").split("Entries, as JSON:\n")[1].split("\n\n")[0])
+        assert entries == [
+            {"url": sections, "summary": "A faster parser."},
+            {"url": legacy, "summary": "The legacy text."},
+            {"url": off, "summary": "not relevant to the topic"},
+            {"url": missing, "summary": "not available"},
+        ]
+        assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "SUMMARIZE", "PLAN", "COMPOSE"]
+
+    def test_the_plan_reads_the_headings_and_the_summary_its_chosen_sections(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
+
+        _, response = run_digest(workspace, [f"{site}/sections", f"{site}/legacy"], capsys, HEADINGS_FIRST)
+
+        plan = text_of(response, "PLAN.prompt.1.1")
+        assert "Headings:\nNew features\n\nCredits\n" in plan
+        assert "A faster parser." not in plan
+        summary = text_of(response, "SUMMARIZE.prompt.1.1")
+        assert "leave out the rest:\nNew features\n" in summary
+        assert "Thanks to everyone." in summary
+
+    def test_a_page_with_no_headings_is_read_whole_from_its_pre(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
+
+        _, response = run_digest(workspace, [f"{site}/sections", f"{site}/legacy"], capsys, HEADINGS_FIRST)
+
+        summary = text_of(response, "SUMMARIZE.prompt.2.1")
+        assert "leave out the rest:\nthe whole page\n" in summary
+        assert "The legacy text." in summary

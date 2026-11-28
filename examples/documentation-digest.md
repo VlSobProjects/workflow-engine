@@ -116,6 +116,36 @@ degrades to plain text rather than failing. A page that could not be read is tol
 `not available`, never by the reason it failed: the reason stays in the journal and the records,
 where an error message may name a host the published document should not.
 
+## Variant: the headings first
+
+`documentation-digest-headings-first.json` ships beside the base definition, a run of its own with
+the same inputs and deliverables. Before a page's text is taken, it reads the page's `h2` headings
+and lets the model choose what to read the page for:
+
+| Node | What it does |
+| --- | --- |
+| `HEADINGS` | `html_text_to_artifact` with `tags: ["h2"]` writes the headings of the page, one per paragraph, to the working artifact `page_headings` |
+| `READ_HEADINGS` | Reads them onto the bus |
+| `PLAN` | An `llm` call answers with the headings of at most eight sections that matter to `topic`, or `IRRELEVANT` when none does |
+| `SKIP_IRRELEVANT` | A page answered `IRRELEVANT` enters the digest marked "not relevant to the topic", and its text is never taken |
+| `NO_HEADINGS` | A page with no `h2`, or headings the model refuses as too large, is read for "the whole page" |
+
+The chosen headings are named in the prompts of `SUMMARIZE` and `SUMMARIZE_CHUNK`, which leave out
+the rest of the page, and a part that holds none of them is summarized as "nothing relevant" and
+ignored by `SUMMARIZE_PARTS`. `EXTRACT` lists `pre` after `main`, `article` and `body`, so a legacy
+page that is a bare `pre` fragment with no `body` — the older RFC pages — is read rather than
+skipped.
+
+What the variant buys and what it does not:
+
+- It narrows the summaries to what the topic asks for and leaves an off-topic page out with one
+  call, but it saves no call on a page it reads: the whole text still reaches the model, and a large
+  page is still split part by part. Sending only the chosen sections would take a component that
+  cuts a page into the text under each heading, which the content add-on does not have.
+- `PLAN` reads its answer only as text named in the next prompts; a model that numbers the headings
+  or adds a bullet costs nothing here, but no step relies on the headings being copied exactly.
+- A page whose headings are `h3` or deeper, or sit in other tags, has no `h2` and is read whole.
+
 ## What the tests cover
 
 `tests/test_adr023_digest_example.py` runs the shipped definition end to end on the `fake` adapter
@@ -123,5 +153,9 @@ against a loopback server: one page summarized at once, one refused as too large
 two parts, and one answering 404 and marked `not available`, all three reaching the editor in
 order; the Markdown and the PDF delivered; the model given the text of `main` without the
 navigation or the markup; the two working artifacts serving every page; and the run failing under
-`digest_unavailable` with no document when the editor call fails. A live run against a real model
-and real pages is not part of the suite.
+`digest_unavailable` with no document when the editor call fails. The headings-first variant runs
+the same way over four pages: one read for the section the plan chose, its prompt carrying the
+headings and not the text; a bare `pre` page with no headings read whole; one answered `IRRELEVANT`
+and left out without a summary call; and one answering 404 — all four reaching the editor in order,
+with the Markdown and the PDF delivered. A live run against a real model and real pages is not part
+of the suite.
