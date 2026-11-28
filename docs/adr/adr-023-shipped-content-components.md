@@ -1,10 +1,10 @@
 # ADR 023: Shipped content components as a second add-on package
 
 ## Status
-Implementing
+Accepted
 
 ## Active branch
-`feature/adr_023-shipped-content-components`
+—
 
 ## Context
 A bare install of the engine can call a model (ADR 014) but cannot reach any input a model is useful
@@ -279,3 +279,4 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 - 2026-11-28: session `2026-11-28-documentation-1` aligned §1 and §2 with the delivered package name
   and library, listed ADR 024 among the related decisions, and carried the package into `README.md`
   and the overview; frozen at the merge of the branch.
+- 2026-11-28: Accepted at the merge of its branch into `development`.
