@@ -8,6 +8,7 @@ from workflow_engine.help_contract.models import (
     ComponentType,
     HelpComponent,
     HelpParameter,
+    ProviderComponent,
     get_component_type_description,
 )
 
@@ -48,6 +49,9 @@ class TextComponentRenderer:
             lines.extend(_parameter_lines(component.parameters))
         if isinstance(component, ActionComponent):
             lines.extend(self._action_lines(component))
+        if isinstance(component, ProviderComponent):
+            levels = ", ".join(component.constraint_levels) or "(no level)"
+            lines.append(f"Answer constraint levels translated: {levels}")
         if component.notes:
             lines.append("Notes:")
             lines.extend(f"{_INDENT}- {note}" for note in component.notes)

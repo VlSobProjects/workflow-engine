@@ -58,6 +58,16 @@ class Codec(ABC):
     def can_decode(cls, value: object) -> bool:
         return isinstance(value, cls.python_type())
 
+    @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        """The form of a value this codec decodes, as standard JSON Schema. See ADR 024 §3.
+
+        It is declared beside the rule that decodes, so a constrained reply is never narrower than
+        what the binding accepts. The default is any value: a codec that declares no form constrains
+        nothing but the name. A fresh mapping is returned on every call, so a caller may keep it.
+        """
+        return {}
+
 
 class NoCodec(Codec):
     _python_type: ClassVar[type] = object
@@ -163,6 +173,11 @@ class IterableCodec(Codec, ABC):
     @abstractmethod
     def list_to_collection(cls, values: list[object]) -> object:
         pass
+
+    @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        """An array without typed items: an item is decoded by its own codec, not by this one. See ADR 024 §3."""
+        return {"type": "array"}
 
     @classmethod
     def value_from_dict_obj(cls, collection: object) -> object:

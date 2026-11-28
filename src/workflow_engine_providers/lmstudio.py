@@ -25,6 +25,8 @@ from typing import Any, ClassVar
 
 from workflow_engine.exceptions import WorkflowRuntimeError
 from workflow_engine.providers.base_provider import (
+    AppliedConstraint,
+    ConstraintLevel,
     FinalizeReason,
     ProviderCall,
     ProviderErrorClass,
@@ -37,6 +39,8 @@ from workflow_engine.registry.provider_registry import (
     register_provider,
 )
 from workflow_engine_providers.openai_compatible import (
+    RESPONSE_FORMAT_KEY,
+    SCHEMA_NAME,
     OpenAICompatibleProvider,
     classify_status,
     text_of,
@@ -161,9 +165,11 @@ class LmStudioResidencyError(WorkflowRuntimeError):
     description="Calls a local LM Studio server and manages which model it keeps resident.",
     provider_type=ADAPTER_NAME,
     notes=[
-        "Everything about the call itself - the request, the reply, the six error classes - is the "
-        "'openai_compatible' adapter's; this one adds only what LM Studio offers beyond the "
-        "protocol, which is loading and unloading a model.",
+        "Everything about the call itself - the request and its structured output, the reply, the six "
+        "error classes - is the 'openai_compatible' adapter's; this one adds only what LM Studio "
+        "offers beyond the protocol, which is loading and unloading a model.",
+        "One exception: LM Studio refuses the protocol's 'json_object' response format, so the "
+        "JSON-only level of 'constrain' is sent as a 'json_schema' whose schema is any object.",
         "The model of a call is loaded before the call when the server does not already hold it, so "
         "the adapter knows which resident instance is its own.",
         "A load is a swap: what this run loaded for an earlier step is released before the new "
@@ -219,6 +225,24 @@ class LmStudioProvider(OpenAICompatibleProvider):
     """An LM Studio adapter that owns the models it loads and releases them when the run is over."""
 
     OWN_OPTIONS: ClassVar[tuple[str, ...]] = (*OpenAICompatibleProvider.OWN_OPTIONS, RELEASE_OPTION)
+
+    def translate_constraint(self, call: ProviderCall) -> tuple[dict[str, Any] | None, AppliedConstraint]:
+        """The JSON-only level in LM Studio's dialect; every other case as the protocol adapter does it.
+
+        LM Studio answers a ``json_object`` response format with a 400 - its endpoint accepts only
+        ``json_schema`` or ``text`` - so the JSON-only level is sent as a ``json_schema`` whose schema
+        is any object, which the server enforces as valid JSON. This is the override ADR 024 §4
+        designates for a server short of the protocol, measured against LM Studio.
+        """
+        constraint = call.constraint
+        if (
+            RESPONSE_FORMAT_KEY not in call.options
+            and constraint is not None
+            and constraint.level is ConstraintLevel.JSON
+        ):
+            json_schema = {"name": SCHEMA_NAME, "schema": {"type": "object"}}
+            return {RESPONSE_FORMAT_KEY: {"type": "json_schema", "json_schema": json_schema}}, AppliedConstraint.JSON
+        return super().translate_constraint(call)
 
     def __init__(self, settings: ProviderSettings) -> None:
         super().__init__(settings)

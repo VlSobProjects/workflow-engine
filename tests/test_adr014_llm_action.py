@@ -85,7 +85,14 @@ class TestRegistration:
 
         assert metadata is not None
         assert {"provider", "prompt", "answer"} == set(metadata.required_parameters)
-        assert {"model", "format", "options", "record", "save_call_as"} == set(metadata.optional_parameters)
+        assert set(metadata.optional_parameters) == {
+            "model",
+            "format",
+            "constrain",
+            "options",
+            "record",
+            "save_call_as",
+        }
         assert metadata.examples
 
 
@@ -411,7 +418,15 @@ class TestTheCallAudit:
         details = action.execute(_state(tmp_path), None).details
 
         assert "invoice" not in str(details)
-        assert set(details) == {"provider", "model", "model_requested", "model_answered", "status"}
+        assert set(details) == {
+            "provider",
+            "model",
+            "model_requested",
+            "model_answered",
+            "status",
+            "constraint_requested",
+            "constraint_applied",
+        }
 
     def test_the_model_requested_is_kept_apart_from_the_model_reported(self, tmp_path, provider_seat_guard):
         _register_renaming_adapter()
@@ -473,6 +488,8 @@ class TestTheCallFacts:
             "model_answered": "small-1",
             "status": "answered",
             "error_class": None,
+            "constraint_requested": "none",
+            "constraint_applied": "none",
             "usage": {"prompt_tokens": 11, "completion_tokens": 7},
         }
 
@@ -518,6 +535,8 @@ class TestTheCallFacts:
             "model_answered": None,
             "status": "failed",
             "error_class": "timeout",
+            "constraint_requested": "none",
+            "constraint_applied": "none",
             "usage": {"prompt_tokens": None, "completion_tokens": None},
         }
 

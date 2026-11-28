@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from workflow_engine.exceptions import WorkflowConfigurationError
 from workflow_engine.providers.base_provider import (
+    AppliedConstraint,
     BaseProvider,
+    ConstraintLevel,
     FinalizeReason,
     ProviderCall,
     ProviderErrorClass,
@@ -45,6 +47,8 @@ def _error_class(value: object, source: str) -> ProviderErrorClass:
     notes=[
         "A call option wins over the scripted sequence, and the sequence is consumed one entry per call.",
         "With nothing scripted the reply is the prompt itself, so a test reads back what the node sent.",
+        "A constraint of the call is reported as applied at the level it carries, and constrains nothing: "
+        "the reply is what was scripted.",
     ],
     metadata=ProviderOperatorMetadata(
         description=(
@@ -73,6 +77,8 @@ def _error_class(value: object, source: str) -> ProviderErrorClass:
 class FakeProvider(BaseProvider):
     """A provider that answers from a script and remembers how far the script has been consumed."""
 
+    CONSTRAINT_LEVELS = frozenset({ConstraintLevel.SCHEMA, ConstraintLevel.JSON})
+
     def __init__(self, settings: ProviderSettings) -> None:
         super().__init__(settings)
         self.calls = 0
@@ -84,26 +90,38 @@ class FakeProvider(BaseProvider):
             return None
         return replies[self.calls]
 
+    @staticmethod
+    def _applied(call: ProviderCall) -> AppliedConstraint:
+        """The level of the call's constraint, reported as applied, or none without one. See ADR 024 §2.
+
+        The script decides the reply, so nothing is constrained; reporting the level lets a test read
+        the requested and the applied level of a call side by side.
+        """
+        if call.constraint is None:
+            return AppliedConstraint.NONE
+        return AppliedConstraint(call.constraint.level.value)
+
     def complete(self, call: ProviderCall) -> ProviderReply:
         model = self.resolve_model(call.model)
+        applied = self._applied(call)
         try:
             if ERROR_OPTION in call.options:
                 error = _error_class(call.options[ERROR_OPTION], "a call option")
                 message = str(call.options.get(MESSAGE_OPTION, "scripted failure"))
-                return ProviderReply.failure(error, message, model=model)
+                return ProviderReply.failure(error, message, model=model, constraint_applied=applied)
             if REPLY_OPTION in call.options:
-                return ProviderReply.answer(str(call.options[REPLY_OPTION]), model=model)
+                return ProviderReply.answer(str(call.options[REPLY_OPTION]), model=model, constraint_applied=applied)
 
             entry = self._scripted()
             if isinstance(entry, str):
-                return ProviderReply.answer(entry, model=model)
+                return ProviderReply.answer(entry, model=model, constraint_applied=applied)
             if isinstance(entry, dict):
                 if ERROR_OPTION in entry:
                     error = _error_class(entry[ERROR_OPTION], "the scripted sequence")
                     message = str(entry.get(MESSAGE_OPTION, "scripted failure"))
-                    return ProviderReply.failure(error, message, model=model)
-                return ProviderReply.answer(str(entry.get(TEXT_KEY, "")), model=model)
-            return ProviderReply.answer(call.prompt, model=model)
+                    return ProviderReply.failure(error, message, model=model, constraint_applied=applied)
+                return ProviderReply.answer(str(entry.get(TEXT_KEY, "")), model=model, constraint_applied=applied)
+            return ProviderReply.answer(call.prompt, model=model, constraint_applied=applied)
         finally:
             self.calls += 1
 

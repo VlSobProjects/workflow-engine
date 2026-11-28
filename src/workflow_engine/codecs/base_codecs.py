@@ -47,6 +47,10 @@ class ListCodec(IterableCodec):
 )
 class DictCodec(Codec):
     @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        return {"type": "object"}
+
+    @classmethod
     def value_to_dict_obj(cls, value: dict) -> object:
         return dict(value)
 
@@ -63,6 +67,10 @@ class DictCodec(Codec):
     description="Keeps a string state parameter a string across a save and a load.",
 )
 class StringCodec(Codec):
+    @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        return {"type": "string"}
+
     @classmethod
     def value_to_dict_obj(cls, value: str) -> object:
         return value
@@ -82,6 +90,10 @@ class StringCodec(Codec):
 )
 class PathCodec(Codec):
     @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        return {"type": "string"}
+
+    @classmethod
     def value_to_dict_obj(cls, value: Path) -> object:
         return value.as_posix()
 
@@ -99,6 +111,10 @@ class PathCodec(Codec):
 )
 class NumberCodec(Codec):
     @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        return {"type": "number"}
+
+    @classmethod
     def value_to_dict_obj(cls, value: float) -> object:
         return value
 
@@ -115,6 +131,10 @@ class NumberCodec(Codec):
     description="Keeps an integer state parameter an integer across a save and a load.",
 )
 class IntCodec(Codec):
+    @classmethod
+    def json_schema(cls) -> dict[str, object]:
+        return {"type": "integer"}
+
     @classmethod
     def value_to_dict_obj(cls, value: int) -> object:
         return value
