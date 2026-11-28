@@ -22,7 +22,8 @@ remote run starts from.
 - The run's configurations, sessions and results stay outside the repository.
 
 ## Status
-`in progress`
+`completed`; the repeat of the live run moved to the next steps, after the decision on structured
+output (decision 6).
 
 ## Result
 - The implementation chain committed four tasks, each verified by ruff, the format check and the
@@ -55,6 +56,17 @@ remote run starts from.
     limit is documented in the help of `render_template_to_param`.
   - The completed runs still carried `error_code` in their result: the fix of
     `2026-11-28-implementation-6` is on its own branch, not yet on this one.
+- `fix/run-result-error-code` was merged into `development`, its session registered, and
+  `development` merged into this branch; the test suite and ruff pass after the merge.
+- The runs of this session were moved to the runs folder of decision 2, with a run script and an
+  index of every run.
+- The invalid JSON answer, tested on RFC 8259 with `ministral-3-3b`, which fails there every time:
+  - `temperature` 0 in the node's options: failed the same way.
+  - an example answer in the prompt: passed three times, once after a repeat; withdrawn, because the
+    example was written on the page under test, so a copied example cannot be told from a right
+    answer, and an example's values leak silently into the answer of a page that lacks them.
+  - a JSON schema of the declared members in the node's `response_format`: passed three times out of
+    three, each at the first attempt.
 
 ## Decisions
 1. **The fix branch reaches this branch through `development`**: `fix/run-result-error-code` is
@@ -76,21 +88,29 @@ remote run starts from.
    and no scenario needs a literal reference-shaped inline template. Recorded in the note
    `2026-11-28-artifact-content-in-template-text`, the same circle of ADR 016.
 5. **The remote run picks pages with real heading tags** for the headings-first variant.
+6. **The answer declaration of an `llm` node becomes the server's structured output, before the
+   remote run**: the action hands the declaration to the adapter, which translates it into the
+   structured output of its protocol, so the definitions stay neutral to the adapter and gain the
+   reliability the schema measured. Captured in the note
+   `2026-11-28-answer-declaration-as-structured-output`, to be decided in an architecture session.
+   Not taken: the schema in the nodes of the shipped definitions (binds them to the OpenAI-compatible
+   protocol), an example answer in the prompt (a silent leak of the example past every guard), a
+   placeholder example with a guard refusing its echo (a workaround a small model may echo every
+   time, unmeasured), the shipped definitions unchanged with the limit recorded (the remote run would
+   start from a process known to fail on a small model).
 
 ## Open questions
-- Whether the servers of the remote run accept a JSON schema in `response_format` under the same
-  field.
+- Those of the note `2026-11-28-answer-declaration-as-structured-output`.
 
 ## Next steps
-1. Merge `fix/run-result-error-code` into `development` and `development` into this branch.
-2. Set up the runs folder and move the runs of this session into it.
-3. Test the JSON answer on one page by configuration; carry what works into both definitions and the
-   walkthrough, or record the limit.
-4. Repeat the live run on both models with what step 3 settled.
-5. Complete this note and commit it.
-6. The remote run, starting from the settled process.
+1. An architecture session on the note `2026-11-28-answer-declaration-as-structured-output`: a Draft
+   ADR beside ADR 014, the server without structured output, the mapping of codecs to JSON Schema.
+2. Its implementation session.
+3. The live run repeated on both models, no hint in the prompts, in the runs folder.
+4. The remote run, starting from the settled process.
 
 ## References
 - Branch: `feature/adr_023-shipped-content-components`
-- Related: ADR 014, ADR 016, ADR 023; sessions `2026-11-28-architecture-1`,
+- Added: `docs/architecture/notes/2026-11-28-answer-declaration-as-structured-output.md`
+- Related: ADR 013, ADR 014, ADR 016, ADR 023; sessions `2026-11-28-architecture-1`,
   `2026-11-28-implementation-3` to `2026-11-28-implementation-6`
