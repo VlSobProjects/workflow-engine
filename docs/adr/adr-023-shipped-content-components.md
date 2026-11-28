@@ -42,8 +42,8 @@ of its own project, never of the core; this decision keeps that true and does no
 ## Decision
 
 ### 1. A second add-on package, not the core
-The content components live in a package of their own beside `workflow_engine_providers` — working
-name `workflow_engine_content` — shipped in the same wheel, imported by nothing in the core, and
+The content components live in a package of their own beside `workflow_engine_providers`,
+`workflow_engine_content`, shipped in the same wheel, imported by nothing in the core, and
 loaded only through `external_modules` (ADR 005). The core gains no component, no dependency and no
 network access. The provider package's place under ADR 014 §2 becomes the pattern for a shipped
 add-on rather than a single exception.
@@ -53,8 +53,8 @@ Everything that the standard library can do is written on it. Writing a PDF need
 library; it is declared as an optional extra of the distribution (`pdf`), never in the core
 dependencies. The PDF components live in a submodule of their own that the configuration names
 separately, so an installation without the extra that names it fails at load with a configuration
-error (ADR 005), not in the middle of a run. The library itself is chosen and approved in the
-implementation session that writes the component.
+error (ADR 005), not in the middle of a run. The library is reportlab (BSD), approved by the owner
+in the implementation session that wrote the component.
 
 ### 3. The first slice is the one the digest needs
 - **Fetch a page** over `http` or `https` into a text artifact, with a timeout, a bound on the size
@@ -152,6 +152,7 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
   components feed.
 - ADR 020 — the composed text or Markdown artifact a PDF is written from.
 - ADR 022 — the report published beside the deliverable of the demonstration.
+- ADR 024 — the constraint the digest's `json` replies carry, its answers typed `str`.
 
 ## Implementation notes
 
@@ -275,3 +276,6 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 - 2026-11-28: session `2026-11-28-implementation-5` shipped the fallback and monospaced fonts with
   their licence, the per-character fallback with `missing_glyphs` in the record, the thematic break
   and inline code, and recorded them in the implementation notes.
+- 2026-11-28: session `2026-11-28-documentation-1` aligned §1 and §2 with the delivered package name
+  and library, listed ADR 024 among the related decisions, and carried the package into `README.md`
+  and the overview; frozen at the merge of the branch.

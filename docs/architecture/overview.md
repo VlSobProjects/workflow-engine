@@ -283,6 +283,40 @@ and beside them, at `constrain: schema`, `<node_id>.schema.<visit>.<attempt>`, t
 handed the adapter. A classified failure leaves its prompt and its schema and no reply; an adapter that
 raised leaves none of them.
 
+## Content components (see ADR 023)
+
+A second shipped add-on package, `workflow_engine_content` in `src/workflow_engine_content/`, sits
+beside the provider package: in the same wheel, imported by nothing in the core, loaded only when an
+installation names it in `external_modules`. The core gains no component, no dependency and no
+network access from it. Its components are registered functions:
+
+- `fetch_url_to_artifact` fetches a page over `http` or `https` into a text artifact, with a timeout,
+  a bound on the body and a bound on redirects (defaults 30 s, 5 MiB, 5). The body never enters
+  `state.params`; a failure is one code of a closed set — `fetch_timeout`, `fetch_connection_error`,
+  `fetch_http_status`, `fetch_body_too_large`, `fetch_body_not_text`, `fetch_scheme_refused`,
+  `fetch_too_many_redirects` — so guards route a retryable timeout apart from a missing page. A body
+  over its bound fails and is never truncated. What may be fetched is the operator's responsibility;
+  the component reads no `robots.txt`.
+- `html_text_to_artifact` writes the visible text of an HTML artifact, taken from the first of a
+  configured ordered list of tag names that occurs (default `main`, `article`, `body`); `body` is the
+  body as HTML defines it, so a page that omits its tags still has one. Scripts, styles and markup
+  are dropped; only tag names are accepted, no classes or selectors.
+- `html_outline_to_artifact` and `html_sections_to_artifact` cut a page at a heading tag (default
+  `h2`) into numbered sections, write the outline, and write the sections a step chose by number, so
+  a model is given only what a plan selected.
+- `write_pdf_artifact`, in the submodule `workflow_engine_content.pdf` named on its own, renders a text
+  or Markdown artifact as PDF: a declared Markdown subset — headings, paragraphs, lists, links,
+  emphasis, thematic breaks, inline code — on reportlab, the optional extra `pdf`. Without the extra
+  the submodule fails at load with a configuration error, never in a run. The text is set in the
+  shipped Noto Sans with Math, Symbols 2 and Mono as per-character fallbacks, under the SIL Open Font
+  License carried in the package; a character no shipped font covers is written as it stands and
+  listed under `missing_glyphs` in the record of the visit.
+
+Everything but the PDF is the standard library (`urllib`, `html.parser`). The fetch, text and section
+components take an opt-in `allow_overwrite`, because a node that runs once per page writes the same
+artifact name on every pass; it rewrites only the artifact the name already registers at the same
+path. The documentation-digest example in `examples/` is built on them.
+
 ## Registries
 
 Components are registered at import time by decorators and looked up by name from a configuration.
