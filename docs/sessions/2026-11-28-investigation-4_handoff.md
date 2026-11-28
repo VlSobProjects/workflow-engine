@@ -46,6 +46,11 @@ collection goals, with different models on its nodes, and check the texts of the
     reveal the change notes inside the sections.
   - `JUDGE` chose 8 of 8, 8 to 9 of 10, 2 to 3 of 3 and 2 to 3 of 3 on every model; the 4B model as
     judge was the best of all assignments.
+  - The shipped template, its prompts naming the goal as `topic`, chose 5 of 8, 6 of 10, 2 of 3
+    and 3 of 3.
+  - `PLAN` is asked for at most eight sections and the judge has no cap; it chose up to 15 sections
+    of a page.
+  - Goal B has no such marker, so its coverage was judged by reading the reports only.
 - Time, four pages:
   - On one 26B model: `plan` 55 to 70 s, `judge` 220 s.
   - 4B selector and 26B worker per page: `plan` 165 s and `judge` 307 s, the cost of swapping the
@@ -68,7 +73,9 @@ collection goals, with different models on its nodes, and check the texts of the
   title in the model's own words, tried in the `refine` runs, gave a title of its own.
 - `refine` on the 26B model, goal A: 514 s against 220 s for one summary call, 28 rewriting calls,
   the largest prompt 7.9k tokens against 30k. Its entries carry more of the page's names (22, 25,
-  5 and 34 technical tokens against 20, 13, 4 and 24), every one on the page.
+  5 and 34 technical tokens against 20, 13, 4 and 24), every one on the page. Each rewrite adds and
+  none shortens: entries ran to about 330 words against the 300 asked for. The title prompt was
+  changed in `COMPOSE` only, so entry titles written by `FINAL` still repeat the goal's wording.
 - `refine` with a 4B q4 judge and the dense 27B worker, goal A, both resident: 659 s, its rewriting
   calls 481 s against 322 s on the 26B mixture-of-experts model. Its entries carry the most names
   (24, 44, 5 and 37), but its release-notes entry is one undivided list, its blog entry retells the
@@ -113,6 +120,8 @@ collection goals, with different models on its nodes, and check the texts of the
    worker reads, or named in its prompt as no statement, since it produced the one false fact.
 6. A check of the claims of a report, not only of its names, for the rule that a report states only
    what its page states.
+7. The rule against the goal's wording carried into every node that writes a title or an entry, not
+   only `COMPOSE`, and a length the refining summary keeps, or an entry without a word limit.
 
 ## References
 - Branch: `docs/digest-node-tuning`
