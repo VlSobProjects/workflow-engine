@@ -387,6 +387,8 @@ engine-resolved reference — the choice stays declared, coded and journaled.
 - Depends on: ADR 005 (registration and external modules), ADR 006 (typed writes), ADR 008
   (configuration file), ADR 011 (artifacts), ADR 013 (answer declaration), ADR 016 (the template
   text contract the prompt inherits), ADR 021 (the record channel the §4 call audit lands in).
+- Partly superseded by: ADR 024 (the fixed signature of §2: the call carries the answer constraint
+  and the reply reports what the adapter applied).
 - Touches: ADR 002 (guards stay deterministic), ADR 004 (session record, if snapshotted), ADR 009
   (help contract gains a component type), ADR 012 (deferred question §1, narrowed by ADR 016),
   ADR 015 (the composition-inside-one-action pattern the cut chains would follow), ADR 019 (Draft;

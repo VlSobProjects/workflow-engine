@@ -1,7 +1,7 @@
 # ADR 024: The answer declaration as the constraint of a model reply
 
 ## Status
-Implementing
+Accepted
 
 ## Active branch
 —
@@ -172,9 +172,13 @@ protocol's payload belongs to the adapter) were rejected with it.
   ADR 023 (the digest, whose declarations gain their type).
 
 ## Implementation notes
-- Implementation branch: `feature/adr_024-answer-constraint`, merged into `development` on 2026-11-28;
-  the freeze waits on the live evidence named in the Consumer section.
-- At the freeze, ADR 014 gains the link to this decision in its Related ADRs.
+- Implementation branch: `feature/adr_024-answer-constraint`, merged into `development` on 2026-11-28.
+- The live evidence of the Consumer section: the digest on `ministral-3-3b` and `qwen3-4b-2507`
+  (sessions `2026-11-28-investigation-2` and `2026-11-28-documentation-1`, the latter on a remote
+  model server with a second model), no call failing on invalid JSON where `ministral-3-3b` had failed
+  every time; `reorganize-folder` on a remote model server (session `2026-11-28-investigation-3`), 397
+  of 397 classifications and a decision of 11.6k tokens keeping the declared shape.
+- At the freeze ADR 014 gained the link to this decision in its Related ADRs.
 - The first server short of the protocol was found during the implementation: LM Studio answers a
   `json_object` response format with a 400 (`'response_format.type' must be 'json_schema' or
   'text'`) and accepts a `json_schema` of any object. `lmstudio` overrides the one translation of §4
@@ -189,3 +193,4 @@ protocol's payload belongs to the adapter) were rejected with it.
 - 2026-11-28: amended in session `2026-11-28-implementation-7`: §3 states the rule as no other value
   than the binding produces, since the `int` form excludes a fraction its codec would truncate; §5
   writes the schema wherever the prompt is written, so an adapter that raised leaves neither.
+- 2026-11-28: Accepted on `development` once the live evidence of the Consumer section was in.
