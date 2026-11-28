@@ -18,6 +18,8 @@ freeze it.
 ## Scope boundaries
 - No change to the code of the package.
 - ADR 024 is not frozen here: its freeze follows on `development`.
+- The remote runs use trial copies of the definitions outside the repository; the shipped ones are
+  unchanged by them.
 
 ## Status
 `completed`
@@ -35,6 +37,13 @@ freeze it.
   and `README.md` describe the delivered result; the consumer acted from the delivered surface in the
   live runs of sessions `2026-11-28-investigation-1` and `2026-11-28-investigation-2`, the digest
   delivered as a PDF on two models; no POC code was written.
+- At the owner's request both digest definitions ran once more on the remote model server before the
+  merge, over the same pages, on `qwen3-4b-instruct-2507` and on `gemma4-26b-a4b` with its reasoning
+  switched off through the nodes' options: four runs completed in 30 to 66 s, every constrained call
+  recorded as requested and applied `schema`, no retry, every `Source:` line exact, the RFC 9110
+  summary plain prose. With a 64k window no page reached the part loop, and the largest prompt, 27.6k
+  tokens, stayed far from the window, so the server's silent truncation of an overlong prompt did not
+  arise.
 
 ## Decisions
 1. **The package is documented in `README.md` beside the templates**, where an operator choosing the
