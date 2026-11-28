@@ -363,10 +363,12 @@
         "answer": [
           {
             "name": "page_title",
+            "type": "str",
             "description": "A heading for the page's entry in the digest, at most ten words"
           },
           {
             "name": "page_summary",
+            "type": "str",
             "description": "A summary of the page of at most 150 words"
           }
         ],
@@ -541,10 +543,12 @@
         "answer": [
           {
             "name": "page_title",
+            "type": "str",
             "description": "A heading for the page's entry in the digest, at most ten words"
           },
           {
             "name": "page_summary",
+            "type": "str",
             "description": "A summary of the whole page of at most 150 words"
           }
         ],
@@ -645,10 +649,12 @@
         "answer": [
           {
             "name": "digest_title",
+            "type": "str",
             "description": "The title of the digest, as plain text"
           },
           {
             "name": "digest_intro",
+            "type": "str",
             "description": "The opening paragraph of the digest, at most 60 words"
           }
         ],

@@ -29,7 +29,7 @@
   `entry_not_written`, `digest_not_written` or `digest_pdf_not_written` when the step each code names cannot do its work
   (not verified).
 - **ADRs exercised:** ADR 002, ADR 005, ADR 006, ADR 011, ADR 012, ADR 014, ADR 016, ADR 020,
-  ADR 021, ADR 023
+  ADR 021, ADR 023, ADR 024
 
 Fetches a list of public pages, has a model summarize each and give it a heading, writes one entry
 per page into a document whose title and opening the model writes last, and delivers that document
@@ -85,6 +85,9 @@ as an empty string, and per address:
    goes to `SKIP_PAGE`.
 3. `READ_TEXT` puts the text on the bus, and `SUMMARIZE` asks, in `format: json`, for
    `page_title`, a heading of at most ten words, and `page_summary`, a summary of at most 150 words.
+   Both are declared `"type": "str"`, so the server constrains the reply to an object of those two
+   strings and a small model cannot answer with broken JSON; the reply is still bound by the
+   declaration.
 4. On `context_overflow` the text is split into parts of at most 6000 characters
    (`split_text_to_deque`), each part summarized (`SUMMARIZE_CHUNK`), and the part summaries merged
    into the title and the summary of the page (`SUMMARIZE_PARTS`, the same two answers).
