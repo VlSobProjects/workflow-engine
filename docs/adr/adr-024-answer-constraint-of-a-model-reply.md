@@ -4,7 +4,7 @@
 Implementing
 
 ## Active branch
-`feature/adr_024-answer-constraint`
+—
 
 ## Context
 An `llm` node with `format: json` asks the model for a JSON object whose members are the names of
@@ -172,7 +172,8 @@ protocol's payload belongs to the adapter) were rejected with it.
   ADR 023 (the digest, whose declarations gain their type).
 
 ## Implementation notes
-- Implementation branch: `feature/adr_024-answer-constraint`.
+- Implementation branch: `feature/adr_024-answer-constraint`, merged into `development` on 2026-11-28;
+  the freeze waits on the live evidence named in the Consumer section.
 - At the freeze, ADR 014 gains the link to this decision in its Related ADRs.
 - The first server short of the protocol was found during the implementation: LM Studio answers a
   `json_object` response format with a 400 (`'response_format.type' must be 'json_schema' or
