@@ -72,8 +72,10 @@ structured-output key among the node's options, so the precedence of the author'
 adapter's duty, reported as `author`. Each adapter declares on its help surface which levels it
 translates.
 
-### 3. The schema never says more than the binding accepts
-So the level and the machine change how reliable a reply is, never what it means:
+### 3. The schema never asks for another value than the binding produces
+So the level and the machine change how reliable a reply is, never what it means. The schema may
+exclude what a codec would only coerce — a fraction the `int` codec truncates — but never admits or
+demands a value whose bound type differs from the binding's:
 
 - Each codec declares the form of its value beside the rule that decodes it, defaulting to any
   value: `str` and `Path` a string, `int` an integer, `float` a number, `list`, `set` and `deque` an
@@ -105,8 +107,9 @@ through such a subclass. A server with no structured output at all is answered a
 The record of the call (ADR 014 §4, ADR 021) carries the requested and the applied level in its
 `details`: names, not values, and their difference is the diagnosis. With `record: true` the schema
 sent is written as the artifact `<node_id>.schema`, numbered by the visit and the attempt beside the
-prompt and the reply, whenever the engine passed one — including for a call that failed, where it is
-the evidence a refusal needs.
+prompt and the reply, whenever the engine passed one and the prompt is written — including for a call
+that failed, where it is the evidence a refusal needs. An adapter that raised instead of answering
+leaves neither.
 
 ## Alternatives considered
 
@@ -176,3 +179,6 @@ protocol's payload belongs to the adapter) were rejected with it.
 - 2026-11-28: opened in session `2026-11-28-architecture-2` from the note
   `2026-11-28-answer-declaration-as-structured-output`, with its six decisions, and moved to
   Implementing.
+- 2026-11-28: amended in session `2026-11-28-implementation-7`: §3 states the rule as no other value
+  than the binding produces, since the `int` form excludes a fraction its codec would truncate; §5
+  writes the schema wherever the prompt is written, so an adapter that raised leaves neither.

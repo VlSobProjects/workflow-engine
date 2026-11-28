@@ -195,7 +195,8 @@ The node declares `provider`, the prompt as template text under the ADR 016 cont
 the typed declaration of ADR 013. Optional: `model`, overriding the provider's default as a literal
 that resolves no reference; `format`, `text` (the default, binding the whole reply to at most one
 declared name, a second refused at build time) or `json` (an object keyed by the declared names);
-`options`, passed to the adapter unread; and `record`, opting into the audit artifacts.
+`constrain`, how far a `json` reply is constrained (below); `options`, passed to the adapter unread;
+and `record`, opting into the audit artifacts.
 
 The action resolves the prompt, calls the adapter, extracts the raw values according to `format`, and
 decodes them through their codecs — the same decoding path as the ADR 013 answer binding, so the two
@@ -204,6 +205,17 @@ declarations cannot drift. The `param_writes` of the resulting output carry the 
 the first JSON object it carries is taken: what surrounds or annotates the object is removed, its own
 syntax is never repaired.
 
+**Constraint.** A `json` node also asks the server to constrain what it generates (ADR 024).
+`constrain` is `schema` (the default: the declared names and the form of each declared type), `json`
+(any valid JSON object) or `none`; on a `text` node the key is a configuration error at build time,
+since a text reply is never constrained. The schema is built once at build time by
+`answer_schema.py` from the declaration and the form of value each codec declares
+(`Codec.json_schema()`, any value by default): standard JSON Schema with every declared name a
+property, the required ones required, no other names, and no descriptions, so the prompt stays the
+model's only instruction. An untyped declaration constrains nothing but its name, because the binding
+takes its value as given. The reply is read and bound by the declaration exactly as without a
+constraint: the constraint narrows generation and replaces no check.
+
 **Adapters.** A provider adapter is a registered class, not a callable, and the engine seats one
 instance per configured provider name for the lifetime of a process. The seat is module state
 (`providers/provider_seat.py`), reachable from a registered function shipped by an adapter package,
@@ -211,11 +223,21 @@ which the engine object would not be. The instance exists so an adapter speaking
 server can remember which model is resident; that memory is a cache of a fact outside the process, so
 an adapter works with an empty one and re-checks the server before acting on it.
 
-The contract is two operations: the call — prompt, model, options and the provider settings in, reply
-text or a classified failure out — and `finalize(reason)`, invoked on every seated adapter when a run
+The contract is two operations: the call — prompt, model, options, the optional answer constraint
+and the provider settings in, reply text or a classified failure out, each reporting the constraint
+the adapter applied (`schema`, `json`, `author` for the node's own structured output in its options,
+or `none`) — and `finalize(reason)`, invoked on every seated adapter when a run
 ends, with `completed`, `failed`, `paused`, `aborted` or `reconfigured`. The engine holds no policy
 there. An adapter that fails to release is reported under a `provider:<name>` key in the `errors` of
 the response and changes neither the outcome of the run nor its exit code.
+
+An adapter translates the constraint into its protocol, declares on its help surface which levels it
+translates, and never fails a call because it cannot constrain it: it reports `none`.
+`openai_compatible` sends `schema` as a `json_schema` response format without strict mode and `json`
+as `json_object`, yields to a `response_format` the node sets itself, and keeps that translation in
+one overridable method, so a server that refuses the protocol's structured output is answered by a
+subclass rather than by configuration; a refusal stays `invalid_request`, its message naming the level
+sent.
 
 The core ships one adapter, `fake` — the null implementation of the contract, scripted replies and no
 network. The real adapters live in `src/workflow_engine_providers/`, an add-on package beside the
@@ -246,16 +268,18 @@ action. There is no retry policy: the `max_attempts` self-loop allowance is the 
 **Audit.** The account of a call rides on the `details` of the action output into the record of the
 visit (see "Node records"): the provider, the model the adapter reported (the one requested where it
 reported none), the model requested, the model answered — the one the adapter reported, null where it
-reported none or the call failed — the status, the error class where it failed, and the token counts
-the adapter reported. Records are never
+reported none or the call failed — the status, the error class where it failed, the token counts
+the adapter reported, and the constraint requested and applied (`constraint_requested`,
+`constraint_applied`). Records are never
 read back during a run, so a node of the same run reaches the facts of a call only through the bus:
 where the `llm` node names a parameter in `save_call_as`, the action writes the same facts there as a
 dictionary of fixed keys, an unknown fact as null, on every way out of the node — the writes of a node
 are applied whether it failed or not, so the node a failure transition leads to reads them too. The
 parameter holds the last call; the records hold every call. Where the node sets `record: true`, the prompt
 and the reply are written as artifacts named `<node_id>.prompt.<visit>.<attempt>` and
-`<node_id>.reply.<visit>.<attempt>` under `artifacts/llm/`, the same two ordinals the record carries.
-A failed call leaves its prompt and no reply.
+`<node_id>.reply.<visit>.<attempt>` under `artifacts/llm/`, the same two ordinals the record carries,
+and beside them `<node_id>.schema.<visit>.<attempt>`, the schema sent, wherever one was.
+A failed call leaves its prompt, its schema and no reply.
 
 ## Registries
 
@@ -633,7 +657,8 @@ type keys `actions`, `functions`, `validators`, `guards`, `codecs`, `providers`;
 keys `name`, `type`, `summary`, `description`, `parameters`, `source`, `notes`, and an action detail
 adds `execution_mode` and the node-authoring sections (`node_template`,
 `action_parameters.required/optional`, `transition_hints`, `examples`), a guard detail adds `kind` and
-a codec detail adds `python_type`; a type-level payload carries `component_type` with `type`,
+a codec detail adds `python_type`, a provider detail adds `configuration_keys` and
+`constraint_levels`; a type-level payload carries `component_type` with `type`,
 `description` and `components` entries in the list shape (`name`, `summary`, `source`). Existing keys
 and nesting are stable; extension is additive only.
 

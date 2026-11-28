@@ -255,6 +255,16 @@ code fence, surrounds it with prose or annotates a member with a comment — wha
 annotates the object is removed, the object's own syntax is never repaired. A reply the declaration
 refuses is the routable node error `llm_answer_invalid`, with the raw reply still the output text.
 
+A `json` node also asks the server to constrain what the model generates, derived from the `answer`
+declaration — so a small model that writes broken JSON on every repeat cannot. `constrain` sets how
+far: `schema` (the default) constrains the reply to the declared names and the form of each declared
+type, `json` to any valid JSON object, and `none` asks for nothing. The reply is still read and bound
+by the declaration exactly as above, so the constraint makes a reply more reliable and never changes
+what it means; a declaration without a `type` constrains nothing but its name, so declare
+`"type": "str"` where a member must be a string. A `text` reply is never constrained, and `constrain`
+on a `text` node is refused when the workflow is loaded. An adapter that cannot translate the
+constraint still makes the call, and the record of the call says what was applied.
+
 `options` travels to the adapter unread by the engine: temperature, token limits, and anything else
 the named adapter understands, including an instruction about its own resources such as releasing
 the model after the call. `help-component --component-type providers --component-name <adapter>`
@@ -304,7 +314,10 @@ process, which is what the test suite and the shipped examples run on. The other
 is loaded, by naming it in `external_modules` — `openai_compatible` speaks the OpenAI-compatible
 chat protocol and reaches a local server and a hosted vendor alike, and `lmstudio` speaks the same
 protocol and additionally loads and unloads models on an LM Studio server, releasing only what the
-run loaded itself. `ollama_systemone` asks a decision model on an Ollama server typed questions about
+run loaded itself. Both translate the constraint of a `json` node into the protocol's
+`response_format` and leave a `response_format` the node sets in its own `options` as it is; a server
+that speaks the protocol but refuses its structured output answers `invalid_request`, its message
+naming the level sent, and is served by a subclass that overrides that one translation. `ollama_systemone` asks a decision model on an Ollama server typed questions about
 the prompt — yes or no, one of several options, a level on a scale — and returns their probabilities:
 the questions go in the node's `options` under `questions`, in the server's own form, and the reply is
 a JSON object of question name to answer, so `format: json` binds the probability of a yes-or-no
@@ -351,14 +364,17 @@ the model the adapter reported (the one requested where it reported none), the m
 `model_requested` — the model of the node, else the one of the provider block, as it went into the
 request — the model the adapter reported under `model_answered`, `null` where it reported none or the
 call failed, so a reader tells a model the server confirmed from one it never named — the status of
-the call, the error class where it failed, and the token counts the adapter reported.
+the call, the error class where it failed, the token counts the adapter reported, and the
+constraint the node requested and the adapter applied under `constraint_requested` and
+`constraint_applied` — `schema`, `json`, `none`, or `author` where the node's own `options` carried
+the adapter's structured output.
 
 ```
 workflow-engine show-records --session-id <SESSION_ID> --node DESCRIBE
 ```
 
 ```
-... DESCRIBE visit 2 attempt 1  llm  completed  -> node COLLECT  guards: no_error=pass  writes: file_description (builtins.str, SET)  artifacts: DESCRIBE.prompt.2.1, DESCRIBE.reply.2.1  details: {"model":"a-publisher/a-small-model","model_answered":"a-publisher/a-small-model","model_requested":"a-publisher/a-small-model","provider":"local","status":"answered","usage":{"prompt_tokens":181,"completion_tokens":17}}
+... DESCRIBE visit 2 attempt 1  llm  completed  -> node COLLECT  guards: no_error=pass  writes: file_description (builtins.str, SET)  artifacts: DESCRIBE.prompt.2.1, DESCRIBE.reply.2.1  details: {"constraint_applied":"none","constraint_requested":"none","model":"a-publisher/a-small-model","model_answered":"a-publisher/a-small-model","model_requested":"a-publisher/a-small-model","provider":"local","status":"answered","usage":{"prompt_tokens":181,"completion_tokens":17}}
 ```
 
 The record stream is where this has to live: the state keeps one slot per node and the next visit
@@ -368,8 +384,9 @@ which call.
 The prompt and the reply themselves are artifacts, written when the node sets `record: true`, named
 after the node and numbered by the same visit and attempt the record carries
 (`<node_id>.prompt.<visit>.<attempt>`, `<node_id>.reply.<visit>.<attempt>`), so the files of one
-call and its record are found by the same two numbers. They can be inspected after the run or
-declared deliverables like any other artifact. A failed call leaves its prompt and no reply.
+call and its record are found by the same two numbers. A constrained call also leaves the schema it
+sent, `<node_id>.schema.<visit>.<attempt>`. They can be inspected after the run or declared
+deliverables like any other artifact. A failed call leaves its prompt, its schema and no reply.
 
 The provider block is deliberately not part of the session record: it is the environment a run
 executes in rather than the identity of the run, so a session moved to another machine resolves the
@@ -399,6 +416,8 @@ node a failure transition leads to reads it too:
 | `status` | `answered` or `failed` |
 | `error_class` | The error class of a failed call, `provider_failed` for an adapter that raised; `null` on an answered call |
 | `usage` | `prompt_tokens` and `completion_tokens`, each `null` where the adapter reported none |
+| `constraint_requested` | The constraint level the node asked for: `schema`, `json` or `none` |
+| `constraint_applied` | What the adapter applied: `schema`, `json`, `author` or `none` |
 
 A function takes it by a reference, `param.read_call`, like any other input. A reply the answer
 declaration refused is an answered call — its node error is `llm_answer_invalid`, the call itself has
