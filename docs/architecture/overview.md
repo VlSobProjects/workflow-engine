@@ -538,7 +538,10 @@ Command results are normalized as `command`, `session_id`, `command_status`, `wo
 `event_code`, `message`, `errors`, and `data`. Text output is for operators, JSON output is for
 automation. Exit codes are `0` for successful completion and non-runner commands, `2` for paused
 workflow commands, `3` for failed workflow commands, and `4` for command-level setup or resolution
-errors.
+errors. `data` names the state's `error_code` and `error_msg`, as `error_code` and `error_message`,
+only when `workflow_status` is `failed`, the meaning exit code `3` and the run report give the code: the
+state keeps the latest error of any node, a routed one included, and a completed or paused result
+does not show it.
 
 The CLI is the only writer of standard output: the engine reports a failure through the response it
 returns and the session event journal, never by printing, so `--json` output stays parseable on the
