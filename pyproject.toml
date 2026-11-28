@@ -14,6 +14,11 @@ dependencies = [
 [project.scripts]
 workflow-engine = "workflow_engine.cli.main:main"
 
+[project.optional-dependencies]
+pdf = [
+    "reportlab>=5.1,<6",
+]
+
 [dependency-groups]
 browser = [
     "pytest-playwright==0.10.0",
@@ -21,6 +26,8 @@ browser = [
 dev = [
     "pytest==9.1.1",
     "ruff>=0.16.0",
+    # The PDF submodule of the content add-on is tested with its optional extra installed (ADR 023 §2).
+    "workflow-engine[pdf]",
 ]
 
 [build-system]
@@ -28,9 +35,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# The provider add-on ships beside the engine but is not part of it: nothing imports it until an
-# installation names it in "external_modules". See ADR 014 §2.
-packages = ["src/workflow_engine", "src/workflow_engine_providers"]
+# The provider and content add-ons ship beside the engine but are not part of it: nothing imports them until an
+# installation names them in "external_modules". See ADR 014 §2 and ADR 023 §1.
+packages = ["src/workflow_engine", "src/workflow_engine_providers", "src/workflow_engine_content"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,743 @@
+{
+  "schema_version": "1",
+  "flow_id": "documentation-digest-headings-first",
+  "start_node_id": "INIT_QUEUE",
+  "inputs": [
+    {
+      "name": "pages",
+      "type": "list",
+      "required": true,
+      "description": "Addresses of the public pages the digest is made of, in the order they are summarized, for example [\"https://example.org/release-notes\"]"
+    },
+    {
+      "name": "topic",
+      "type": "str",
+      "required": true,
+      "description": "What the pages are about, named in every prompt and the measure the sections of a page are chosen by, for example \"model release notes\""
+    }
+  ],
+  "deliverables": [
+    "digest_pdf",
+    "digest_md"
+  ],
+  "nodes": [
+    {
+      "id": "INIT_QUEUE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "page_queue",
+          "items": "param.pages"
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_ENTRIES"
+        }
+      ]
+    },
+    {
+      "id": "INIT_ENTRIES",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "digest_entries",
+          "template_text": ""
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_PAGE"
+        }
+      ]
+    },
+    {
+      "id": "POP_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "page_queue",
+          "param_name": "cur_url",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "COMPOSE"
+        },
+        {
+          "next": "FETCH"
+        }
+      ]
+    },
+    {
+      "id": "FETCH",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "fetch_url_to_artifact",
+        "function_parameters": {
+          "url": "param.cur_url",
+          "artifact_name": "page_html",
+          "artifact_path": "work/page.html",
+          "allow_overwrite": true
+        }
+      },
+      "max_attempts": 1,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "OUTLINE"
+        },
+        {
+          "errors": [
+            "fetch_timeout",
+            "fetch_connection_error"
+          ],
+          "next": "FETCH",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "fetch_http_status",
+            "fetch_body_too_large",
+            "fetch_body_not_text",
+            "fetch_scheme_refused",
+            "fetch_too_many_redirects"
+          ],
+          "next": "SKIP_PAGE"
+        },
+        {
+          "fail": "page_not_fetched"
+        }
+      ]
+    },
+    {
+      "id": "OUTLINE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_outline_to_artifact",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "artifact_name": "page_outline",
+          "artifact_path": "work/outline.txt",
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ],
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "equals": "0"
+              }
+            ]
+          },
+          "next": "EXTRACT"
+        },
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_OUTLINE"
+        },
+        {
+          "errors": [
+            "html_text_no_tag",
+            "html_text_empty"
+          ],
+          "next": "SKIP_PAGE"
+        },
+        {
+          "fail": "outline_not_written"
+        }
+      ]
+    },
+    {
+      "id": "READ_OUTLINE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "read_text_file",
+        "function_parameters": {
+          "file_path": "artifact.page_outline",
+          "param_name": "page_outline"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "PLAN"
+        },
+        {
+          "fail": "outline_not_read"
+        }
+      ]
+    },
+    {
+      "id": "PLAN",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the outline of one page: its sections in order, each with its number.\n\nAddress: ${param.cur_url}\n\nOutline:\n${param.page_outline}\n\nChoose the sections that matter to a reader of a digest of ${param.topic}, at most eight. Answer as a JSON object with exactly one member: \"sections\", the list of the numbers of the chosen sections, for example {\"sections\": [1, 3]}, or an empty list when no section of this page matters to the topic. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "sections",
+            "type": "list",
+            "description": "The numbers of the chosen sections, an empty list when none matters to the topic"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "SECTIONS"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "PLAN",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "next": "EXTRACT"
+        },
+        {
+          "fail": "plan_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SECTIONS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_sections_to_artifact",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "artifact_name": "page_text",
+          "artifact_path": "work/page.txt",
+          "sections": "param.sections",
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ],
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_TEXT"
+        },
+        {
+          "errors": [
+            "html_sections_none_chosen"
+          ],
+          "next": "SKIP_IRRELEVANT"
+        },
+        {
+          "errors": [
+            "html_sections_invalid",
+            "html_sections_out_of_range",
+            "html_text_empty"
+          ],
+          "next": "EXTRACT"
+        },
+        {
+          "fail": "sections_not_written"
+        }
+      ]
+    },
+    {
+      "id": "SKIP_IRRELEVANT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "This page was left out as not relevant to the topic."
+        }
+      },
+      "save_as": "page_summary",
+      "transitions": [
+        {
+          "next": "SKIP_TITLE"
+        }
+      ]
+    },
+    {
+      "id": "EXTRACT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_text_to_artifact",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "artifact_name": "page_text",
+          "artifact_path": "work/page.txt",
+          "allow_overwrite": true,
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ]
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_TEXT"
+        },
+        {
+          "errors": [
+            "html_text_no_tag",
+            "html_text_empty"
+          ],
+          "next": "SKIP_PAGE"
+        },
+        {
+          "fail": "page_text_not_written"
+        }
+      ]
+    },
+    {
+      "id": "READ_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "read_text_file",
+        "function_parameters": {
+          "file_path": "artifact.page_text",
+          "param_name": "page_text"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "SUMMARIZE"
+        },
+        {
+          "fail": "page_text_not_read"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it: the sections chosen for the digest, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "page_title",
+            "type": "str",
+            "description": "A heading for the page's entry in the digest, at most ten words"
+          },
+          {
+            "name": "page_summary",
+            "type": "str",
+            "description": "A summary of the page of at most 150 words"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_ENTRY"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "next": "SPLIT_TEXT"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SPLIT_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "split_text_to_deque",
+        "function_parameters": {
+          "text": "param.page_text",
+          "param_name": "chunk_queue",
+          "chunk_size": 6000
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_PARTS"
+        },
+        {
+          "fail": "page_text_not_split"
+        }
+      ]
+    },
+    {
+      "id": "INIT_PARTS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "part_summaries",
+          "template_text": ""
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "POP_CHUNK",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "chunk_queue",
+          "param_name": "cur_chunk",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "SUMMARIZE_PARTS"
+        },
+        {
+          "next": "SUMMARIZE_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE_CHUNK",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nPick out what matters to a reader of a digest of ${param.topic} in this part and summarize it in at most 80 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
+        "answer": [
+          {
+            "name": "part_summary",
+            "description": "A summary of this part of the page of at most 80 words"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_PART"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE_CHUNK",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "chunk_too_large"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "APPEND_PART",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "part_summaries",
+          "template_text": "${param.part_summary}",
+          "mode": "append",
+          "separator": "\n\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_CHUNK"
+        },
+        {
+          "fail": "parts_not_collected"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE_PARTS",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "page_title",
+            "type": "str",
+            "description": "A heading for the page's entry in the digest, at most ten words"
+          },
+          {
+            "name": "page_summary",
+            "type": "str",
+            "description": "A summary of the whole page of at most 150 words"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_ENTRY"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE_PARTS",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "parts_too_large"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SKIP_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "This page could not be read."
+        }
+      },
+      "save_as": "page_summary",
+      "transitions": [
+        {
+          "next": "SKIP_TITLE"
+        }
+      ]
+    },
+    {
+      "id": "SKIP_TITLE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.cur_url"
+        }
+      },
+      "save_as": "page_title",
+      "transitions": [
+        {
+          "next": "APPEND_ENTRY"
+        }
+      ]
+    },
+    {
+      "id": "APPEND_ENTRY",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "digest_entries",
+          "template_path": "documentation-digest-entry.tmpl",
+          "mode": "append",
+          "separator": "\n\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_PAGE"
+        },
+        {
+          "fail": "entry_not_written"
+        }
+      ]
+    },
+    {
+      "id": "COMPOSE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You are the editor of a digest of ${param.topic}. Below are its entries in Markdown, in the order the digest presents them: each is one page, with a heading, a summary and its source line. An entry that reads \"This page could not be read.\" marks a page that could not be read, and one that reads \"This page was left out as not relevant to the topic.\" a page left out as off the topic.\n\nEntries:\n${param.digest_entries}\n\nWrite the title of the digest and an opening paragraph of at most 60 words on what the pages have in common. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "digest_title",
+            "type": "str",
+            "description": "The title of the digest, as plain text"
+          },
+          {
+            "name": "digest_intro",
+            "type": "str",
+            "description": "The opening paragraph of the digest, at most 60 words"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_MARKDOWN"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "COMPOSE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "sections_too_large"
+        },
+        {
+          "fail": "digest_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_MARKDOWN",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_artifact",
+        "function_parameters": {
+          "artifact_name": "digest_md",
+          "template_path": "documentation-digest.tmpl",
+          "artifact_path": "digest/digest.md",
+          "artifact_description": "The digest as Markdown: the title and opening by the model, the entries by the engine"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_PDF"
+        },
+        {
+          "fail": "digest_not_written"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_PDF",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "write_pdf_artifact",
+        "function_parameters": {
+          "source_artifact_name": "digest_md",
+          "artifact_name": "digest_pdf",
+          "artifact_path": "digest/digest.pdf",
+          "artifact_description": "The digest as PDF"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "stop": true
+        },
+        {
+          "fail": "digest_pdf_not_written"
+        }
+      ]
+    }
+  ]
+}

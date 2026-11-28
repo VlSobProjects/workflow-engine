@@ -54,6 +54,8 @@ Licensed under the MIT License — see [`LICENSE`](LICENSE).
 | Path | Contents |
 | --- | --- |
 | `src/workflow_engine/` | The engine |
+| `src/workflow_engine_providers/` | The shipped provider adapters, an add-on package loaded through `external_modules` |
+| `src/workflow_engine_content/` | The shipped content components — fetch a page, its text and sections, a PDF — an add-on package loaded the same way |
 | `tests/` | Tests |
 | `examples/` | Example workflow definitions and a walkthrough for each |
 | `docs/` | Rules, architecture, ADRs and session notes |
@@ -106,7 +108,7 @@ writing the deliverable, with `pretty_table_write_error` and an `[Errno 2]` mess
 
 ## Running the examples
 
-`examples/` ships four validated templates, each with its own walkthrough:
+`examples/` ships five validated templates, each with its own walkthrough:
 
 | Template | What it does | Waits for an answer |
 | --- | --- | --- |
@@ -114,12 +116,28 @@ writing the deliverable, with `pretty_table_write_error` and an `[Errno 2]` mess
 | [`flatten-copy-tree`](examples/flatten-copy-tree.md) | Copies every file of a tree into one flat directory and reports what it copied | no |
 | [`approve-and-copy`](examples/approve-and-copy.md) | Asks for a decision, and copies the file only if the answer approves it | yes |
 | [`reorganize-folder`](examples/reorganize-folder.md) | Audits a folder tree — hashes, duplicate groups, a category per file — and delivers a reorganization plan as prose and as a moves dictionary | no |
+| [`documentation-digest`](examples/documentation-digest.md) | Fetches a list of public pages, summarizes each with a model, and delivers one PDF digest | no |
 
 `folder-inventory-to-csv` ships in three named variants beside its base definition — `described`,
 `tiered` and `chunked` — in which a model writes what each file contains, proposes what to do with
 the inventory, and reads a file too large for it part by part. They need a provider configured (see
 "Calling a model"), and the "Variants" section of the
 [walkthrough](examples/folder-inventory-to-csv.md) covers all three.
+
+`documentation-digest` needs the content components and a provider. The components are a second
+add-on package, `workflow_engine_content`, shipped in the wheel and loaded only when the configuration
+names it; the PDF writer is its submodule `workflow_engine_content.pdf`, named on its own, and needs
+the optional extra `pdf` — in a clone `uv sync` installs it with the development group, an installed
+wheel needs `workflow-engine[pdf]` — without which naming it fails at load rather than in the run:
+
+```json
+"external_modules": ["workflow_engine_content", "workflow_engine_content.pdf", "workflow_engine_providers"]
+```
+
+`help-components` then lists `fetch_url_to_artifact`, `html_text_to_artifact`,
+`html_outline_to_artifact`, `html_sections_to_artifact` and `write_pdf_artifact` with their error
+codes. What a run fetches is the operator's responsibility: the fetch reads no `robots.txt` and
+refuses no address beyond its scheme.
 
 What holds for all of them is in [`examples/README.md`](examples/README.md). What follows here is the
 engine's own contract rather than any template's: how inputs are bound, how a question is answered,
