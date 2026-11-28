@@ -9,10 +9,15 @@ the engine's rule is that the standard library comes first.
 What the adapter does not do is as deliberate as what it does. It keeps no conversation, because a
 node holds no dialogue; it manages no model residency, because this protocol has no such operation;
 and it never raises a transport failure, because a failure is a value the node routes on.
+
+The constraint of a call (ADR 024) becomes the protocol's ``response_format`` in one place,
+``translate_constraint``, so a server that speaks the protocol but refuses its structured output is
+answered by a subclass that overrides that method and nothing else.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import urllib.error
 import urllib.request
@@ -21,7 +26,9 @@ from typing import Any, ClassVar
 
 from workflow_engine.exceptions import WorkflowConfigurationError
 from workflow_engine.providers.base_provider import (
+    AppliedConstraint,
     BaseProvider,
+    ConstraintLevel,
     ProviderCall,
     ProviderErrorClass,
     ProviderReply,
@@ -44,6 +51,11 @@ TIMEOUT_OPTION = "timeout"
 SYSTEM_OPTION = "system"
 ADAPTER_OWN_OPTIONS = (TIMEOUT_OPTION, SYSTEM_OPTION)
 """The two keys this adapter consumes itself; every other option is sent to the server unread."""
+
+RESPONSE_FORMAT_KEY = "response_format"
+"""The protocol's structured-output field. Set in a node's options, it is the author's own and wins."""
+SCHEMA_NAME = "answer"
+"""The name the protocol requires beside a JSON schema. It carries no meaning for the model."""
 
 _CONTEXT_OVERFLOW_MARKERS = (
     "context length",
@@ -73,6 +85,19 @@ written before it missed the one refusal the class exists for. The same wording 
 
 def _as_int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _plain(value: object) -> object:
+    """A deep copy of a schema as plain dicts and lists, so it serializes and the original stays as it was.
+
+    The core may hand the schema over as read-only mappings, which the JSON encoder refuses, and the
+    request must never share a container with the call it was built from.
+    """
+    if isinstance(value, Mapping):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(item) for item in value]
+    return value
 
 
 def text_of(payload: object, limit: int = ERROR_BODY_LIMIT) -> str:
@@ -130,6 +155,13 @@ def _names_an_overflow(body: str) -> bool:
         f"Every call option except '{TIMEOUT_OPTION}' and '{SYSTEM_OPTION}' is sent to the server as "
         "a field of the request body, so temperature, token limits and any server-specific field "
         "reach it without this adapter knowing them.",
+        "The constraint of a 'format: json' node becomes the request's "
+        f"'{RESPONSE_FORMAT_KEY}': the derived JSON schema, without the strict mode, at level 'schema', "
+        "and a JSON object at level 'json'. A node whose own options carry "
+        f"'{RESPONSE_FORMAT_KEY}' keeps it, and the call is reported as constrained by the author.",
+        "A server that refuses the structured output fails the call as 'invalid_request', and the "
+        "message names the level that was sent. Such a server is answered by a subclass of this "
+        "adapter overriding 'translate_constraint', never by a change to the definition.",
     ],
     metadata=ProviderOperatorMetadata(
         description=(
@@ -166,6 +198,8 @@ class OpenAICompatibleProvider(BaseProvider):
     It holds nothing between calls - the protocol offers no residency operation - so it does not
     override ``finalize``: an adapter with nothing to release has nothing to say when a run ends.
     """
+
+    CONSTRAINT_LEVELS: ClassVar[frozenset[ConstraintLevel]] = frozenset({ConstraintLevel.SCHEMA, ConstraintLevel.JSON})
 
     OWN_OPTIONS: ClassVar[tuple[str, ...]] = ADAPTER_OWN_OPTIONS
     """The options this adapter consumes rather than sends on. A subclass that understands more of
@@ -205,9 +239,38 @@ class OpenAICompatibleProvider(BaseProvider):
         messages.append({"role": "user", "content": call.prompt})
         return messages
 
-    def _request(self, call: ProviderCall) -> urllib.request.Request:
+    def translate_constraint(self, call: ProviderCall) -> tuple[dict[str, Any] | None, AppliedConstraint]:
+        """The request-body fields that constrain the reply, and what they apply. See ADR 024 §2 and §4.
+
+        This is the designated override point for a server that speaks the protocol but not its
+        structured output: a subclass overrides this method and nothing else, to pass the schema
+        another way, to fall back to the JSON-only level, or to send nothing and report ``NONE``.
+        The fields returned are merged into the request after the node's options; ``None`` adds
+        nothing. What is returned as applied is reported on every reply of the call, failures
+        included, and names the level in the message of a failure.
+
+        A ``response_format`` among the node's own options is the author's structured output: it is
+        already in the body, so nothing is added and the call reports ``AUTHOR``. Only this adapter
+        knows the key, which is why the precedence is decided here rather than by the engine. The
+        schema is sent without the strict mode, and copied so the call's own is never touched.
+        """
+        if RESPONSE_FORMAT_KEY in call.options:
+            return None, AppliedConstraint.AUTHOR
+        constraint = call.constraint
+        if constraint is None:
+            return None, AppliedConstraint.NONE
+        if constraint.level is ConstraintLevel.SCHEMA and constraint.schema is not None:
+            json_schema = {"name": SCHEMA_NAME, "schema": _plain(constraint.schema)}
+            return {RESPONSE_FORMAT_KEY: {"type": "json_schema", "json_schema": json_schema}}, AppliedConstraint.SCHEMA
+        if constraint.level is ConstraintLevel.JSON:
+            return {RESPONSE_FORMAT_KEY: {"type": "json_object"}}, AppliedConstraint.JSON
+        return None, AppliedConstraint.NONE
+
+    def _request(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> urllib.request.Request:
         body: dict[str, Any] = {"model": call.model, "messages": self._messages(call)}
         body.update({key: value for key, value in call.options.items() if key not in self.OWN_OPTIONS})
+        if constraint_fields:
+            body.update(constraint_fields)
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         credential = self.settings.credential()
         if credential is not None:
@@ -271,10 +334,24 @@ class OpenAICompatibleProvider(BaseProvider):
         Nothing leaves this method as an exception. The node that made the call routes on an error
         class, so a server that is down, a credential that is refused and a prompt that does not fit
         are all values here - each one a different branch of the graph, none of them a crash.
+
+        Every reply carries the constraint that was applied, and a failure of a call that asked for
+        a structured output names the level beside the server's words: a refused constraint stays
+        the ``invalid_request`` it is (ADR 024 §4), and the message is how the operator tells it apart.
         """
+        constraint_fields, applied = self.translate_constraint(call)
+        reply = self._chat(call, constraint_fields)
+        message = reply.message
+        if reply.failed and applied is not AppliedConstraint.NONE:
+            message = f"{message} The request asked for structured output at level '{applied.value}'."
+        return dataclasses.replace(reply, message=message, constraint_applied=applied)
+
+    def _chat(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> ProviderReply:
+        """The chat completion itself: one request, and its reply or its classified failure."""
         model = call.model
+        request = self._request(call, constraint_fields)
         try:
-            with urllib.request.urlopen(self._request(call), timeout=self._timeout(call.options)) as response:
+            with urllib.request.urlopen(request, timeout=self._timeout(call.options)) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             body = text_of(e.read().decode("utf-8", errors="replace"))

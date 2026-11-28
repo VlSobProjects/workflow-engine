@@ -161,9 +161,9 @@ class LmStudioResidencyError(WorkflowRuntimeError):
     description="Calls a local LM Studio server and manages which model it keeps resident.",
     provider_type=ADAPTER_NAME,
     notes=[
-        "Everything about the call itself - the request, the reply, the six error classes - is the "
-        "'openai_compatible' adapter's; this one adds only what LM Studio offers beyond the "
-        "protocol, which is loading and unloading a model.",
+        "Everything about the call itself - the request and its structured output, the reply, the six "
+        "error classes - is the 'openai_compatible' adapter's; this one adds only what LM Studio "
+        "offers beyond the protocol, which is loading and unloading a model.",
         "The model of a call is loaded before the call when the server does not already hold it, so "
         "the adapter knows which resident instance is its own.",
         "A load is a swap: what this run loaded for an earlier step is released before the new "
