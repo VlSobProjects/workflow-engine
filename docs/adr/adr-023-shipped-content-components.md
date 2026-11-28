@@ -70,15 +70,28 @@ implementation session that writes the component.
   dropped, taken from the elements a configured ordered list of tag names selects. The first tag of
   the list that occurs in the page gives the text — every occurrence of it, in document order, a
   nested occurrence counted once; the list defaults to `main`, `article`, `body`, so the fallback to
-  the whole body is an entry of the default, not a hidden rule. A list none of whose tags occurs is an
+  the whole body is an entry of the default, not a hidden rule. `body` names the body of the document
+  as HTML defines it: where the markup omits its tags, the visible text outside `head` and `title` is
+  the body. A list none of whose tags occurs is an
   error value with its own code, never an empty text. Only tag names are accepted: no classes, no
   selectors, no per-site extraction rules.
+- **The sections of an HTML page**, so a model is given only the sections a step chose: one function
+  writes the numbered headings of a page, another the text of the sections named by their numbers.
+  The container is chosen by the tag list above; a configured heading tag, `h2` by default, cuts the
+  page, a section ending at the next heading of the same or a higher level; the text before the first
+  heading is section `0`. A section is chosen by its number, never by its heading text, which a model
+  may reword; a choice that is not a list of numbers of the outline, and an empty choice, are error
+  values with codes of their own.
 - **A document written as PDF** from a text or Markdown artifact the run already composed (ADR 020).
-  Markdown is rendered in a declared subset — headings, paragraphs, lists, links, emphasis — by the
+  Markdown is rendered in a declared subset — headings, paragraphs, lists, links, emphasis, thematic
+  breaks, inline code — by the
   package's own parser onto the primitives of the PDF library; anything outside the subset is written
   as its text. The text is Unicode: a font covering it ships in the package with its licence, because
   the built-in fonts of PDF libraries cover only Latin-1, and a model's text carries typographic
-  quotes and dashes.
+  quotes and dashes. Fallback fonts for mathematical signs, arrows and symbols ship beside it, each
+  character the main font lacks set in the fallback that has it, and a monospaced face sets code. A
+  character no shipped font covers is written as it stands and listed in the record of the visit
+  (ADR 021), never replaced and never a failure.
 
 Splitting a text too large for the model stays the existing `split_text_to_deque` with a size the
 workflow declares. Markdown output already exists through ADR 020 template rendering.
@@ -115,15 +128,23 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 
 ## Consequences
 - Costs: a second supported package with its help entries and tests, the tests never reaching the
-  network; one optional extra and its library; a shipped font file and its licence; a small Markdown
-  parser the project owns; the project owns the failure modes of a fetch.
+  network; one optional extra and its library; the shipped font files — main, fallback and monospaced —
+  and their licence; a small Markdown parser and a per-character font fallback the project owns; the
+  project owns the failure modes of a fetch.
+- A text a workflow reads onto the bus for a prompt stays in the state while its page is worked on:
+  a prompt names an artifact only by its path. The rehearsal of session `2026-11-28-implementation-1`
+  measured 872 KB of state for a page of 454 KB of text, the text and its part deque; the peak is
+  about twice the largest page, bounded by the fetch's body bound, and does not accumulate. Accepted
+  in session `2026-11-28-architecture-1`.
 - Enables: the documentation digest of step 19 and any workflow over published text from a bare
   install plus one configuration line.
 - Closes off: content components entering the core without superseding this decision.
 - Leaves open: reading text out of a PDF; a report written as HTML; splitting by the context window
   a provider declares rather than by a declared size, which needs the provider configuration visible
   to a function and a size counted in tokens; per-site extraction rules — classes or selectors beyond
-  tag names; Markdown beyond the declared subset.
+  tag names; Markdown beyond the declared subset; a reference to the content of an artifact in
+  template text, so a prompt names a text without reading it onto the bus (note
+  `2026-11-28-artifact-content-in-template-text`).
 
 ## Related ADRs
 - ADR 005 — the external-module loading this package relies on.
@@ -190,3 +211,9 @@ the fetch component; the component neither reads `robots.txt` nor refuses an add
 - 2026-11-28: session `2026-11-27-implementation-3` added the `allow_overwrite` opt-in of the two
   standard-library components and the documentation-digest example, the class 4 evidence named in
   the Consumer.
+- 2026-11-28: session `2026-11-28-architecture-1`, on the findings of the live rehearsal, amended §3:
+  `body` names the implied body of the document, the sections of a page are read by number, the PDF
+  subset gains the thematic break and inline code, and fallback and monospaced fonts ship with the
+  missing glyphs listed in the record; the Consequences record the measured peak of the bus and leave
+  open a reference to the content of an artifact. The source lines of the digest move to the new core
+  function `render_template_to_param`, which enters the core under ADR 020, not this decision.
