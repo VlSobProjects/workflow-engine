@@ -36,3 +36,13 @@ A reference form in template text that resolves to the content of a text artifac
   the artifact may change between turns while a parameter does not?
 - Which scenario names the need: the digest's peak is bounded today, so the trigger is a workflow
   whose text has no bound of its own.
+
+## A related limit: inline template text and whole-value references
+
+Session `2026-11-28-implementation-3` found that the engine resolves every function argument as a
+whole-value reference before the function runs, so the inline `template_text` of
+`render_template_to_param` that is nothing but a `param.`, `output.` or `artifact.` reference is
+replaced by that value, and one that starts with such a prefix fails the run. Session
+`2026-11-28-investigation-1` accepted the limit as documented in the function's help: the shipped
+templates are files. Exempting the arguments a function declares as template text from that
+resolution belongs to the same question of what template text in function arguments means.
