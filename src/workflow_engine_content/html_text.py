@@ -36,6 +36,8 @@ HTML_TEXT_WRITE_ERROR = "html_text_write_error"
 
 DEFAULT_TAGS: Final[tuple[str, ...]] = ("main", "article", "body")
 
+DROP_NAVIGATION_HELP: Final[str] = "Leave out 'nav' elements and lists of nothing but in-page links. Default: false"
+
 _TAG_NAME = re.compile(r"[a-z][a-z0-9-]*")
 
 _DROPPED: Final[frozenset[str]] = frozenset({"script", "style", "noscript", "template"})
@@ -48,6 +50,11 @@ _BLOCK: Final[frozenset[str]] = frozenset(
     }
 )  # fmt: skip
 _CELL: Final[frozenset[str]] = frozenset({"td", "th"})
+_LISTS: Final[frozenset[str]] = frozenset({"ul", "ol"})
+_VOID: Final[frozenset[str]] = frozenset(
+    {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+)
+"""Elements with no end tag, never pushed on the stack of open elements."""
 HEADINGS: Final[tuple[str, ...]] = ("h1", "h2", "h3", "h4", "h5", "h6")
 _HEAD_CONTENT: Final[frozenset[str]] = frozenset(
     {"base", "link", "meta", "noscript", "script", "style", "template", "title"}
@@ -65,8 +72,18 @@ Pieces = list[tuple[str, str]]
 class _CandidateTextParser(HTMLParser):
     """Collect the text pieces of the outermost occurrences of every candidate tag."""
 
-    def __init__(self, candidates: tuple[str, ...]) -> None:
+    def __init__(self, candidates: tuple[str, ...], drop_navigation: bool = False) -> None:
         super().__init__(convert_charrefs=True)
+        self._drop_navigation = drop_navigation
+        # A list is held back until its end, when it is known whether every item was only in-page links.
+        self._list_depth = 0
+        self._list_buffer: list[tuple[tuple[str, ...], bool, str, str]] = []
+        self._list_items = 0
+        self._list_has_plain_text = False
+        self._in_page_link_depth = 0
+        # The open elements, kept only to drop 'nav': an end tag closes every element opened after
+        # its own start, as HTML does, so a 'nav' the markup never closes ends with its parent.
+        self._open: list[str] = []
         self._depth = dict.fromkeys(candidates, 0)
         self.occurred = dict.fromkeys(candidates, False)
         self.pieces: dict[str, Pieces] = {tag: [] for tag in candidates}
@@ -78,11 +95,37 @@ class _CandidateTextParser(HTMLParser):
         self._pre_depth = 0
 
     def _emit(self, kind: str, text: str = "") -> None:
-        for tag, depth in self._depth.items():
-            if depth > 0:
-                self.pieces[tag].append((kind, text))
-        if self._collect_implied_body and not self._in_head and not self._title_depth:
+        targets = tuple(tag for tag, depth in self._depth.items() if depth > 0)
+        implied = self._collect_implied_body and not self._in_head and not self._title_depth
+        if self._list_depth:
+            self._list_buffer.append((targets, implied, kind, text))
+        else:
+            self._write(targets, implied, kind, text)
+
+    def _write(self, targets: tuple[str, ...], implied: bool, kind: str, text: str) -> None:
+        for tag in targets:
+            self.pieces[tag].append((kind, text))
+        if implied:
             self.implied_body.append((kind, text))
+
+    def _in_nav(self) -> bool:
+        return "nav" in self._open
+
+    def _close_open_element(self, tag: str) -> bool:
+        """Pop the stack down to 'tag', returning whether the end tag still sits inside a 'nav'."""
+        inside = self._in_nav()
+        if tag in self._open:
+            while self._open.pop() != tag:
+                pass
+        return tag == "nav" or (inside and self._in_nav())
+
+    def _end_list(self) -> None:
+        """Release a held-back list, or leave it out when its items held nothing but in-page links."""
+        buffered, self._list_buffer = self._list_buffer, []
+        if self._list_items and not self._list_has_plain_text:
+            return
+        for entry in buffered:
+            self._write(*entry)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _DROPPED:
@@ -90,6 +133,11 @@ class _CandidateTextParser(HTMLParser):
             return
         if self._dropped_depth:
             return
+        if self._drop_navigation:
+            if tag not in _VOID:
+                self._open.append(tag)
+            if self._in_nav():
+                return
         if tag == "head":
             self._in_head = True
         elif self._in_head and tag not in _HEAD_CONTENT:
@@ -109,12 +157,38 @@ class _CandidateTextParser(HTMLParser):
         if tag in self._depth:
             self._depth[tag] += 1
             self.occurred[tag] = True
+        if self._drop_navigation:
+            self._track_navigation_start(tag, attrs)
+
+    def _track_navigation_start(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _LISTS:
+            if not self._list_depth:
+                self._list_items = 0
+                self._list_has_plain_text = False
+            self._list_depth += 1
+        elif tag == "li" and self._list_depth:
+            self._list_items += 1
+        elif tag == "a" and self._list_depth:
+            href = dict(attrs).get("href") or ""
+            if href.startswith("#") or self._in_page_link_depth:
+                self._in_page_link_depth += 1
+
+    def _track_navigation_end(self, tag: str) -> None:
+        if tag == "a" and self._in_page_link_depth:
+            self._in_page_link_depth -= 1
+        elif tag in _LISTS and self._list_depth:
+            self._list_depth -= 1
+            if not self._list_depth:
+                self._in_page_link_depth = 0
+                self._end_list()
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _DROPPED:
             self._dropped_depth = max(0, self._dropped_depth - 1)
             return
         if self._dropped_depth:
+            return
+        if self._drop_navigation and self._close_open_element(tag):
             return
         if tag == "pre":
             self._pre_depth = max(0, self._pre_depth - 1)
@@ -128,12 +202,24 @@ class _CandidateTextParser(HTMLParser):
             self._in_head = False
         if tag == "title":
             self._title_depth = max(0, self._title_depth - 1)
+        if self._drop_navigation:
+            self._track_navigation_end(tag)
+
+    def close(self) -> None:
+        super().close()
+        if self._list_depth:
+            # A list the markup never closes is released as it is: nothing proved it navigation.
+            self._list_depth = 0
+            self._list_has_plain_text = True
+            self._end_list()
 
     def handle_data(self, data: str) -> None:
-        if self._dropped_depth:
+        if self._dropped_depth or (self._drop_navigation and self._in_nav()):
             return
         if self._in_head and not self._title_depth and data.strip():
             self._in_head = False
+        if self._list_depth and not self._in_page_link_depth and data.strip():
+            self._list_has_plain_text = True
         self._emit(_PRE if self._pre_depth else _TEXT, data)
 
 
@@ -184,12 +270,14 @@ def _normalized_tags(tags: object) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(normalized))
 
 
-def select_container(html: str, tags: tuple[str, ...]) -> tuple[str | None, Pieces]:
+def select_container(html: str, tags: tuple[str, ...], drop_navigation: bool = False) -> tuple[str | None, Pieces]:
     """Return the first tag of the list that occurs, or None, and the pieces of its occurrences.
 
-    A listed 'body' always occurs, as in HTML: without its tags it is the implied body.
+    A listed 'body' always occurs, as in HTML: without its tags it is the implied body. With
+    'drop_navigation', 'nav' elements and the lists whose items hold nothing but in-page links are
+    left out.
     """
-    parser = _CandidateTextParser(tags)
+    parser = _CandidateTextParser(tags, drop_navigation)
     parser.feed(html)
     parser.close()
     for tag in tags:
@@ -200,14 +288,14 @@ def select_container(html: str, tags: tuple[str, ...]) -> tuple[str | None, Piec
     return None, []
 
 
-def extract_html_text(html: str, tags: tuple[str, ...]) -> tuple[str | None, str]:
+def extract_html_text(html: str, tags: tuple[str, ...], drop_navigation: bool = False) -> tuple[str | None, str]:
     """Return the first tag of the list that occurs, or None, and the text it gives."""
-    tag, pieces = select_container(html, tags)
+    tag, pieces = select_container(html, tags, drop_navigation)
     return tag, render_pieces(pieces)
 
 
 def read_container(
-    source_artifact_name: str, tags: object, state: StateReadOnlyView
+    source_artifact_name: str, tags: object, state: StateReadOnlyView, drop_navigation: bool = False
 ) -> tuple[str, Pieces] | ActionNodeOutput:
     """Read an HTML artifact and choose its container by the tag list, or return the error value.
 
@@ -233,7 +321,7 @@ def read_container(
     except (OSError, UnicodeDecodeError) as e:
         return ActionNodeOutput(output_text="", error_code=HTML_TEXT_READ_ERROR, error_msg=str(e))
 
-    tag, pieces = select_container(html, candidates)
+    tag, pieces = select_container(html, candidates, drop_navigation)
     if tag is None:
         return ActionNodeOutput(
             output_text="",
@@ -266,6 +354,7 @@ def html_text_to_artifact(
     artifact_path: Annotated[str | Path | None, "Path to the artifact"] = None,
     artifact_description: Annotated[str | None, "Description of the artifact"] = None,
     allow_overwrite: Annotated[bool, "Rewrite the artifact this name already registers at the same path"] = False,
+    drop_navigation: Annotated[bool, DROP_NAVIGATION_HELP] = False,
 ) -> ActionNodeOutput:
     """Take the visible text out of an HTML page and write it as a text artifact.
 
@@ -278,6 +367,10 @@ def html_text_to_artifact(
     Scripts, styles, 'noscript' and 'template' are dropped with their content, and markup is dropped
     around its text. Block elements separate paragraphs with an empty line, 'br' ends a line, and
     'pre' keeps its whitespace.
+    With 'drop_navigation', 'nav' elements are dropped with their content, and so is every list
+    ('ul', 'ol') whose items carry no text outside links to a place on the same page ('href'
+    starting with '#'): a table of contents names the parts of a page and states nothing a model
+    should read as content. It is off by default, so a page reads as it always did.
     The output text is the tag that gave the text, so a guard can tell a page read from its 'main'
     from one that fell back to its 'body'.
     An unknown source name returns 'artifact_not_found', and a source that cannot be read as UTF-8
@@ -290,7 +383,7 @@ def html_text_to_artifact(
     the same path, one working artifact for every page; an existing name at another path is still
     refused.
     """
-    container = read_container(source_artifact_name, tags, state)
+    container = read_container(source_artifact_name, tags, state, drop_navigation)
     if isinstance(container, ActionNodeOutput):
         return container
     tag, pieces = container

@@ -194,6 +194,31 @@ class TestTheRequestItSends:
         assert "timeout" not in server.last.body
         assert "system" not in server.last.body
 
+    def test_the_block_s_body_fields_reach_every_call_and_a_node_option_wins(self, server: ScriptedServer) -> None:
+        fields = {"reasoning_effort": "none", "temperature": 0.2}
+        provider = OpenAICompatibleProvider(settings_for(server.base_url, options={"body_fields": fields}))
+
+        provider.complete(a_call())
+        from_block = dict(server.last.body)
+        provider.complete(a_call(temperature=0))
+
+        assert (from_block["reasoning_effort"], from_block["temperature"]) == ("none", 0.2)
+        assert (server.last.body["reasoning_effort"], server.last.body["temperature"]) == ("none", 0)
+        assert "body_fields" not in server.last.body
+
+    def test_body_fields_never_replace_the_model_or_the_messages(self, server: ScriptedServer) -> None:
+        fields = {"model": "other", "messages": []}
+        provider = OpenAICompatibleProvider(settings_for(server.base_url, options={"body_fields": fields}))
+
+        provider.complete(a_call(prompt="Name the file."))
+
+        assert server.last.body["model"] == "asked-model"
+        assert server.last.body["messages"] == [{"role": "user", "content": "Name the file."}]
+
+    def test_body_fields_that_are_not_a_mapping_are_refused(self) -> None:
+        with pytest.raises(WorkflowConfigurationError, match="body_fields"):
+            OpenAICompatibleProvider(settings_for("http://127.0.0.1:1/v1", options={"body_fields": ["x"]}))
+
     def test_the_credential_is_read_from_the_environment_at_the_moment_of_the_call(
         self, server: ScriptedServer, monkeypatch: pytest.MonkeyPatch
     ) -> None:

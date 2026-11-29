@@ -18,7 +18,8 @@
     "'ollama_systemone' asks a decision model on an Ollama server the typed questions a node puts",
     "under 'questions' in its options, and replies with a JSON object of question name to answer.",
     "'keep_alive' is how long the server keeps the model after a call; the adapter releases what",
-    "the run brought onto the server when the run ends, unless it paused."
+    "the run brought onto the server when the run ends, unless it paused.",
+    "'judge' and 'worker' are the two roles of the judged and refined documentation digests: a small model decides on every section, a larger one writes the entries. The models named are the ones measured best on an Ollama server with a 36 GB GPU (see examples/documentation-digest.md); 'body_fields' switches the server's reasoning off for every call, so no definition names it."
   ],
   "external_modules": [
     "workflow_engine_providers"
@@ -30,6 +31,28 @@
       "model": "qwen2.5:1.5b",
       "options": {
         "timeout": 300
+      }
+    },
+    "judge": {
+      "adapter": "openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen3:4b-instruct-2507-q8_0",
+      "options": {
+        "timeout": 900,
+        "body_fields": {
+          "reasoning_effort": "none"
+        }
+      }
+    },
+    "worker": {
+      "adapter": "openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "gemma4:31b",
+      "options": {
+        "timeout": 900,
+        "body_fields": {
+          "reasoning_effort": "none"
+        }
       }
     },
     "local-managed": {

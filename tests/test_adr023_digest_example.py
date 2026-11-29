@@ -1,16 +1,16 @@
-"""The documentation-digest example: the class 4 evidence of ADR 023.
+"""The documentation-digest examples: the class 4 evidence of ADR 023.
 
-The shipped definition is run end to end through the CLI with the content add-on named in
-`external_modules`, its pages served by a loopback server and its model steps answered by the `fake`
-adapter, so the run reaches no network. One run covers the three ways a page reaches the digest: read
-and summarized at once, refused by the model as too large and summarized part by part, and skipped
-because its address answers with an error. The headings-first variant is run the same way over the
-ways it adds or changes: the sections chosen by number from the outline and only their text read, a
-page with no headings read whole, a page left out as off the topic, a page skipped on an error, a
-choice outside the outline degrading to the whole page, and chosen sections still too large split
-part by part. In both, every entry and its
-source line is written by the engine from the entry template, and the editor writes only the title and
-the opening paragraph.
+The shipped definitions are run end to end through the CLI with the content add-on named in
+`external_modules`, their pages served by a loopback server and their model steps answered by the
+`fake` adapter, so no run reaches a network. The whole-page digest covers the ways a page reaches it:
+read and summarized at once, refused by the model as too large or over the bound of the graph and
+summarized part by part, and skipped because its address answers with an error. The judged and the
+refined digests are run over the ways they add: every section judged by its text on the `judge`
+provider in a phase over all pages before any summary, a page with no headings judged whole, a page
+left out as holding nothing for the goal, a section over the judge's bound judged part by part, and
+the chosen text summarized at once (judged) or section by section (refined) on the `worker`
+provider. In all three, every entry and its source line is written by the engine from the entry
+template, and the editor writes only the title and the opening paragraph.
 """
 
 import json
@@ -27,13 +27,14 @@ from workflow_engine.cli.main import main
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 TEMPLATE = EXAMPLES / "documentation-digest.json"
-HEADINGS_FIRST = EXAMPLES / "documentation-digest-headings-first.json"
+JUDGED = EXAMPLES / "documentation-digest-judged.json"
+REFINED = EXAMPLES / "documentation-digest-refined.json"
 
 SMALL_PAGE = "<html><body><nav>Menu</nav><main><h1>Release one</h1><p>The first release.</p></main></body></html>"
 # Two paragraphs of 5000 characters: two parts of the 6000 character budget the definition declares.
 BIG_PAGE = f"<html><body><main><p>{'A' * 5000}</p><p>{'B' * 5000}</p></main></body></html>"
 
-# A page whose outline is '1. Releases', '2. New features', '3. Credits'; the scripted plan chooses 2.
+# A page whose outline is '1. Releases', '2. New features', '3. Credits'.
 SECTIONED_PAGE = (
     "<html><body><main><h1>Releases</h1><h2>New features</h2><p>A faster parser.</p>"
     "<h2>Credits</h2><p>Thanks to everyone.</p></main></body></html>"
@@ -41,6 +42,12 @@ SECTIONED_PAGE = (
 # A legacy page: a bare 'pre' fragment with no 'body' tags, no 'main' and no heading, read from its implied body.
 LEGACY_PAGE = "<pre>Request for Comments: 1\n\n   The legacy text.</pre>"
 OFF_TOPIC_PAGE = "<html><body><main><h2>Opening hours</h2><p>Nine to five.</p></main></body></html>"
+# One section of 30000 characters: over the 20000 character bound of the judge, judged in two parts.
+LONG_SECTION_PAGE = f"<html><body><main><h2>Long</h2><p>{'A' * 15000}</p><p>{'B' * 15000}</p></main></body></html>"
+# Eleven paragraphs of 5600 characters: over the 60000 character bound of one summary call.
+HUGE_PAGE = (
+    "<html><body><main>" + "".join(f"<p>{letter * 5600}</p>" for letter in "CDEFGHIJKLM") + "</main></body></html>"
+)
 
 PAGES = {
     "/one": SMALL_PAGE,
@@ -48,6 +55,8 @@ PAGES = {
     "/sections": SECTIONED_PAGE,
     "/legacy": LEGACY_PAGE,
     "/off": OFF_TOPIC_PAGE,
+    "/long": LONG_SECTION_PAGE,
+    "/huge": HUGE_PAGE,
 }
 
 OVERFLOW = {"error": "context_overflow", "message": "exceeds the available context size"}
@@ -107,8 +116,16 @@ def site() -> Iterator[str]:
         server.server_close()
 
 
-def build_workspace(tmp_path: Path, replies: list[object]) -> dict[str, str]:
-    """A workspace naming the content add-on and scripting the `fake` adapter under the provider name `local`."""
+def build_workspace(tmp_path: Path, replies: list[object], judge: list[object] | None = None) -> dict[str, str]:
+    """A workspace naming the content add-on and scripting the `fake` adapter.
+
+    `local` and `worker` answer from `replies`, each from its own copy, and `judge` from `judge`.
+    """
+    providers = {
+        "local": {"adapter": "fake", "model": "small-1", "options": {"replies": list(replies)}},
+        "worker": {"adapter": "fake", "model": "worker-1", "options": {"replies": list(replies)}},
+        "judge": {"adapter": "fake", "model": "judge-1", "options": {"replies": list(judge or [])}},
+    }
     config = tmp_path / "workflow_engine_config.json"
     config.write_text(
         json.dumps(
@@ -116,7 +133,7 @@ def build_workspace(tmp_path: Path, replies: list[object]) -> dict[str, str]:
                 "work_dir": (tmp_path / "runtime").as_posix(),
                 "external_modules": ["workflow_engine_content", "workflow_engine_content.pdf"],
                 "storage": {},
-                "providers": {"local": {"adapter": "fake", "model": "small-1", "options": {"replies": replies}}},
+                "providers": providers,
             }
         ),
         encoding="utf-8",
@@ -137,7 +154,7 @@ def run_digest(
         "--input",
         f"pages:list={json.dumps(pages)}",
         "--input",
-        "topic:str=release notes",
+        "goal:str=release notes",
     ]
     with pytest.raises(SystemExit) as exc_info:
         main(argv)
@@ -166,7 +183,7 @@ def called_nodes(workspace: dict[str, str], response: dict[str, object]) -> list
 def editor_entries(response: dict[str, object]) -> str:
     """The entries the editor was given, cut out of its recorded prompt."""
     prompt = text_of(response, "COMPOSE.prompt.1.1")
-    return prompt.split("Entries:\n")[1].split("\n\nWrite the title of the digest")[0]
+    return prompt.split("Entries:\n")[1].split("\n\nWrite a title of at most ten words")[0]
 
 
 class TestDocumentationDigest:
@@ -247,107 +264,144 @@ class TestDocumentationDigest:
         assert "digest_unavailable" in cast(dict[str, str], response["errors"])["COMPOSE"]
         assert "digest_pdf" not in artifacts_of(response)
 
+    def test_a_page_over_the_bound_of_one_call_is_split_before_any_call(self, site, tmp_path, capsys):
+        """A model server may truncate an overlong prompt and answer it, so the graph bounds the text first."""
 
-def plan_reply(*numbers: object) -> str:
-    return json.dumps({"sections": list(numbers)})
+        parts = [f"Part {number}." for number in range(11)]
+        workspace = build_workspace(tmp_path, [*parts, page_reply("Huge", "Eleven parts."), EDITOR_REPLY])
+        huge = f"{site}/huge"
+
+        code, response = run_digest(workspace, [huge], capsys)
+
+        assert code == 0, response
+        assert called_nodes(workspace, response) == [*["SUMMARIZE_CHUNK"] * 11, "SUMMARIZE_PARTS", "COMPOSE"]
+        assert text_of(response, "digest_md") == digest_of(entry(huge, "Huge", "Eleven parts."))
+
+    def test_the_page_text_leaves_out_its_navigation(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, list(REPLIES))
+
+        _, response = run_digest(workspace, [f"{site}/one"], capsys)
+
+        assert "Menu" not in text_of(response, "page_text")
 
 
-HEADINGS_REPLIES: list[object] = [
-    plan_reply(2),
-    page_reply("New features", "A faster parser."),
-    page_reply("Request for Comments 1", "The legacy text."),
-    plan_reply(),
-    EDITOR_REPLY,
-]
+# /sections: 'Releases', 'New features', 'Credits'; /legacy is judged whole; /off holds nothing for the goal.
+JUDGE_REPLIES: list[object] = ["no", "yes", "No.", "Yes, it does.", "no"]
+NOTHING = "This page holds nothing for the goal."
 
 
-def headings_first_entries(site: str) -> list[str]:
+def judged_entries(site: str) -> list[str]:
     sections, legacy, off, missing = (f"{site}/{name}" for name in ("sections", "legacy", "off", "missing"))
     return [
         entry(sections, "New features", "A faster parser."),
         entry(legacy, "Request for Comments 1", "The legacy text."),
-        entry(off, off, "This page was left out as not relevant to the topic."),
+        entry(off, off, NOTHING),
         entry(missing, missing, "This page could not be read."),
     ]
 
 
-class TestDocumentationDigestHeadingsFirst:
-    def test_the_run_delivers_the_assembled_markdown_and_its_pdf(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
-        pages = [f"{site}/sections", f"{site}/legacy", f"{site}/off", f"{site}/missing"]
+def four_pages(site: str) -> list[str]:
+    return [f"{site}/sections", f"{site}/legacy", f"{site}/off", f"{site}/missing"]
 
-        code, response = run_digest(workspace, pages, capsys, HEADINGS_FIRST)
+
+JUDGED_REPLIES: list[object] = [
+    page_reply("New features", "A faster parser."),
+    page_reply("Request for Comments 1", "The legacy text."),
+    EDITOR_REPLY,
+]
+
+
+class TestDocumentationDigestJudged:
+    def test_the_run_delivers_the_assembled_markdown_and_its_pdf(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, JUDGED_REPLIES, JUDGE_REPLIES)
+
+        code, response = run_digest(workspace, four_pages(site), capsys, JUDGED)
 
         assert code == 0, response
-        assert text_of(response, "digest_md") == digest_of(*headings_first_entries(site))
+        assert text_of(response, "digest_md") == digest_of(*judged_entries(site))
         assert Path(artifacts_of(response)["digest_pdf"]["path"]).read_bytes().startswith(b"%PDF-")
 
-    def test_every_page_reaches_the_editor_focused_read_whole_left_out_or_not_read(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
-        pages = [f"{site}/sections", f"{site}/legacy", f"{site}/off", f"{site}/missing"]
+    def test_every_section_is_judged_before_any_page_is_summarized(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, JUDGED_REPLIES, JUDGE_REPLIES)
 
-        _, response = run_digest(workspace, pages, capsys, HEADINGS_FIRST)
+        _, response = run_digest(workspace, four_pages(site), capsys, JUDGED)
 
-        assert editor_entries(response) == "\n\n".join(headings_first_entries(site))
-        assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "SUMMARIZE", "PLAN", "COMPOSE"]
+        assert called_nodes(workspace, response) == [*["JUDGE"] * 5, "SUMMARIZE", "SUMMARIZE", "COMPOSE"]
+        assert editor_entries(response) == "\n\n".join(judged_entries(site))
 
-    def test_the_plan_reads_the_outline_and_the_summary_only_the_chosen_sections(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, list(HEADINGS_REPLIES))
+    def test_the_judge_reads_a_section_by_its_text_and_the_summary_only_the_chosen_ones(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, JUDGED_REPLIES, JUDGE_REPLIES)
 
-        _, response = run_digest(workspace, [f"{site}/sections", f"{site}/legacy"], capsys, HEADINGS_FIRST)
+        _, response = run_digest(workspace, four_pages(site), capsys, JUDGED)
 
-        plan = text_of(response, "PLAN.prompt.1.1")
-        assert "Outline:\n1. Releases\n2. New features\n3. Credits\n" in plan
-        assert "A faster parser." not in plan
+        judged = text_of(response, "JUDGE.prompt.2.1")
+        assert "Section:\nNew features\n\nA faster parser.\n" in judged
+        assert "Thanks to everyone." not in judged
         summary = text_of(response, "SUMMARIZE.prompt.1.1")
         assert "Text:\nNew features\n\nA faster parser.\n" in summary
         assert "Thanks to everyone." not in summary
 
-    def test_a_page_with_no_headings_is_read_whole_from_its_implied_body(self, site, tmp_path, capsys):
-        workspace = build_workspace(tmp_path, [*HEADINGS_REPLIES[:3], EDITOR_REPLY])
+    def test_a_section_over_the_judge_s_bound_is_judged_part_by_part(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, [page_reply("Long", "Two letters."), EDITOR_REPLY], ["no", "yes"])
+        long = f"{site}/long"
 
-        _, response = run_digest(workspace, [f"{site}/sections", f"{site}/legacy"], capsys, HEADINGS_FIRST)
-
-        assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "SUMMARIZE", "COMPOSE"]
-        summary = text_of(response, "SUMMARIZE.prompt.2.1")
-        assert "Text:\nRequest for Comments: 1\n\n   The legacy text.\n" in summary
-
-    @pytest.mark.parametrize("choice", [plan_reply(9), plan_reply("2"), plan_reply(True)])
-    def test_a_choice_outside_the_outline_reads_the_page_whole(self, site, tmp_path, capsys, choice):
-        workspace = build_workspace(tmp_path, [choice, page_reply("Releases", "Two sections."), EDITOR_REPLY])
-        sections = f"{site}/sections"
-
-        code, response = run_digest(workspace, [sections], capsys, HEADINGS_FIRST)
+        code, response = run_digest(workspace, [long], capsys, JUDGED)
 
         assert code == 0, response
-        assert called_nodes(workspace, response) == ["PLAN", "SUMMARIZE", "COMPOSE"]
-        summary = text_of(response, "SUMMARIZE.prompt.1.1")
-        assert "A faster parser." in summary
-        assert "Thanks to everyone." in summary
-        assert text_of(response, "digest_md") == digest_of(entry(sections, "Releases", "Two sections."))
+        assert called_nodes(workspace, response) == ["JUDGE_PART", "JUDGE_PART", "SUMMARIZE", "COMPOSE"]
+        assert "B" * 100 in text_of(response, "JUDGE_PART.prompt.2.1")
+        assert "A" * 100 in text_of(response, "SUMMARIZE.prompt.1.1")
+        assert text_of(response, "digest_md") == digest_of(entry(long, "Long", "Two letters."))
 
-    def test_chosen_sections_still_too_large_are_split_part_by_part(self, site, tmp_path, capsys):
+    def test_a_judge_that_cannot_answer_fails_the_run(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, [EDITOR_REPLY], [NO_SUCH_MODEL])
+
+        code, response = run_digest(workspace, [f"{site}/off"], capsys, JUDGED)
+
+        assert code == 3
+        assert "judge_unavailable" in cast(dict[str, str], response["errors"])["JUDGE"]
+
+
+REFINED_REPLIES: list[object] = [
+    "A faster parser.",
+    page_reply("New features", "A faster parser."),
+    "The legacy text.",
+    page_reply("Request for Comments 1", "The legacy text."),
+    EDITOR_REPLY,
+]
+
+
+class TestDocumentationDigestRefined:
+    def test_the_run_delivers_the_assembled_markdown_and_its_pdf(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, REFINED_REPLIES, JUDGE_REPLIES)
+
+        code, response = run_digest(workspace, four_pages(site), capsys, REFINED)
+
+        assert code == 0, response
+        assert text_of(response, "digest_md") == digest_of(*judged_entries(site))
+        assert Path(artifacts_of(response)["digest_pdf"]["path"]).read_bytes().startswith(b"%PDF-")
+
+    def test_the_chosen_sections_are_read_one_by_one_after_every_page_is_judged(self, site, tmp_path, capsys):
+        workspace = build_workspace(tmp_path, REFINED_REPLIES, JUDGE_REPLIES)
+
+        _, response = run_digest(workspace, four_pages(site), capsys, REFINED)
+
+        assert called_nodes(workspace, response) == [*["JUDGE"] * 5, "REFINE", "FINAL", "REFINE", "FINAL", "COMPOSE"]
+
+    def test_every_rewrite_carries_the_text_collected_so_far(self, site, tmp_path, capsys):
         replies: list[object] = [
-            plan_reply(2),
-            OVERFLOW,
-            "A part of the new features.",
-            page_reply("New features", "A faster parser."),
+            "Collected from A.",
+            "Collected from A and B.",
+            page_reply("Long", "A and B."),
             EDITOR_REPLY,
         ]
-        workspace = build_workspace(tmp_path, replies)
-        sections = f"{site}/sections"
+        workspace = build_workspace(tmp_path, replies, ["yes", "yes"])
 
-        code, response = run_digest(workspace, [sections], capsys, HEADINGS_FIRST)
+        code, response = run_digest(workspace, [f"{site}/long"], capsys, REFINED)
 
         assert code == 0, response
-        assert called_nodes(workspace, response) == [
-            "PLAN",
-            "SUMMARIZE",
-            "SUMMARIZE_CHUNK",
-            "SUMMARIZE_PARTS",
-            "COMPOSE",
-        ]
-        part = text_of(response, "SUMMARIZE_CHUNK.prompt.1.1")
-        assert "A faster parser." in part
-        assert "Thanks to everyone." not in part
-        assert text_of(response, "digest_md") == digest_of(entry(sections, "New features", "A faster parser."))
+        assert called_nodes(workspace, response) == ["JUDGE_PART", "JUDGE_PART", "REFINE", "REFINE", "FINAL", "COMPOSE"]
+        first, second = text_of(response, "REFINE.prompt.1.1"), text_of(response, "REFINE.prompt.2.1")
+        assert "(nothing yet)" in first and "A" * 100 in first and "B" * 100 not in first
+        assert "Collected from A." in second and "B" * 100 in second
+        assert "Collected from A and B." in text_of(response, "FINAL.prompt.1.1")

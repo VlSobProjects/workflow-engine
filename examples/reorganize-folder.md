@@ -71,6 +71,16 @@ against the file system, and the moves and deletions themselves — is planned a
 beside this definition and does not ship yet. Until it does, the `moves` dictionary and the
 duplicate list in the plan are the contract that variant will consume.
 
+## Measured
+
+No model is recommended for this template: no measured model completed `DECIDE` over a large tree.
+Every row is in "Live measurements" in [`README.md`](README.md#live-measurements).
+
+| Date | Host class | Tree | Measured | Session |
+| --- | --- | --- | --- | --- |
+| 2026-11-28 | remote model server (OpenAI-compatible) | 397 files | `CLASSIFY` on `qwen3-4b-instruct-2507`: 397 of 397 calls answered at the first attempt with the schema applied, about 0.6 s a call. `DECIDE` on the same model hit the 600 s call timeout three times, the prefill of a prompt of about 30k tokens. `DECIDE` on `gemma4-26b-a4b` with reasoning on gave empty replies; the same request sent alone with reasoning off answered in 287 s with valid JSON of the declared shape and wrong counts | [`2026-11-28-investigation-3`](../docs/sessions/2026-11-28-investigation-3_handoff.md) |
+| 2026-08-25 | local workstation (LM Studio) | 14 files | `qwen/qwen3-4b-2507`, 8k to 32k window: completed with a correct plan, about 80 s for the 14 classifications and about 6 min for the decision, with the call timeout raised to 600 s. `mistralai/ministral-3-3b`, `liquid/lfm2.5-1.2b` and `qwen/qwen3-4b-thinking-2507` did not complete | [`2026-08-25-implementation-8`](../docs/sessions/2026-08-25-implementation-8_handoff.md) |
+
 ## What the tests cover
 
 `tests/test_reorganize_folder_example.py` runs the shipped definition end to end on the `fake`

@@ -1,0 +1,1259 @@
+{
+  "schema_version": "1",
+  "flow_id": "documentation-digest-judged",
+  "start_node_id": "INIT_QUEUE",
+  "inputs": [
+    {
+      "name": "pages",
+      "type": "list",
+      "required": true,
+      "description": "Addresses of the public pages the digest is made of, in the order they are presented, for example [\"https://example.org/release-notes\"]"
+    },
+    {
+      "name": "goal",
+      "type": "str",
+      "required": true,
+      "description": "What the digest collects from the pages, named in every prompt as the measure of what is kept, for example \"API changes and incompatibilities\""
+    }
+  ],
+  "deliverables": [
+    "digest_pdf",
+    "digest_md"
+  ],
+  "nodes": [
+    {
+      "id": "INIT_QUEUE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "page_queue",
+          "items": "param.pages"
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_ITEMS"
+        }
+      ]
+    },
+    {
+      "id": "INIT_ITEMS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_list_param",
+        "function_parameters": {
+          "param_name": "page_items"
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_URLS"
+        }
+      ]
+    },
+    {
+      "id": "INIT_URLS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_list_param",
+        "function_parameters": {
+          "param_name": "page_urls"
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_ENTRIES"
+        }
+      ]
+    },
+    {
+      "id": "INIT_ENTRIES",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "digest_entries",
+          "template_text": ""
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_PAGE"
+        }
+      ]
+    },
+    {
+      "id": "POP_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "page_queue",
+          "param_name": "cur_url",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "INIT_WORK_ITEMS"
+        },
+        {
+          "next": "FETCH"
+        }
+      ]
+    },
+    {
+      "id": "FETCH",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "fetch_url_to_artifact",
+        "function_parameters": {
+          "url": "param.cur_url",
+          "artifact_name": "page_html",
+          "artifact_path": "work/page.html",
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_SECTIONS"
+        },
+        {
+          "errors": [
+            "fetch_timeout",
+            "fetch_connection_error"
+          ],
+          "next": "FETCH",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "fetch_http_status",
+            "fetch_body_too_large",
+            "fetch_body_not_text",
+            "fetch_scheme_refused",
+            "fetch_too_many_redirects"
+          ],
+          "next": "STASH_UNREAD"
+        },
+        {
+          "fail": "page_not_fetched"
+        }
+      ],
+      "max_attempts": 1
+    },
+    {
+      "id": "READ_SECTIONS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_sections_to_params",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "numbers_param_name": "sec_numbers",
+          "texts_param_name": "sec_texts",
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ],
+          "drop_navigation": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_CHOSEN"
+        },
+        {
+          "errors": [
+            "html_text_no_tag",
+            "html_text_empty"
+          ],
+          "next": "STASH_UNREAD"
+        },
+        {
+          "fail": "sections_not_read"
+        }
+      ]
+    },
+    {
+      "id": "INIT_CHOSEN",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_list_param",
+        "function_parameters": {
+          "param_name": "chosen",
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_CHOSEN_TEXTS"
+        }
+      ]
+    },
+    {
+      "id": "INIT_CHOSEN_TEXTS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_list_param",
+        "function_parameters": {
+          "param_name": "chosen_texts",
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_NUM"
+        }
+      ]
+    },
+    {
+      "id": "POP_NUM",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "sec_numbers",
+          "param_name": "cur_num",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "END_PAGE"
+        },
+        {
+          "next": "POP_SEC"
+        }
+      ]
+    },
+    {
+      "id": "POP_SEC",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "sec_texts",
+          "param_name": "sec_text",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "END_PAGE"
+        },
+        {
+          "next": "SEC_FITS"
+        }
+      ]
+    },
+    {
+      "id": "SEC_FITS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.cur_num"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "function_name": "is_text_length_at_most",
+            "function_parameters": {
+              "text": "param.sec_text",
+              "maximum": 20000
+            }
+          },
+          "next": "JUDGE"
+        },
+        {
+          "next": "SPLIT_SEC"
+        }
+      ]
+    },
+    {
+      "id": "JUDGE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "judge",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is one section of the page ${param.cur_url}, under its heading, or a part of a long section.\n\nSection:\n${param.sec_text}\n\nDoes this text itself state information that serves the goal? Navigation, link lists and text about other subjects do not. Answer with one word: yes or no.",
+        "answer": [
+          {
+            "name": "verdict",
+            "description": "yes or no"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "any_of": [
+                  {
+                    "starts_with": "yes"
+                  },
+                  {
+                    "starts_with": "Yes"
+                  },
+                  {
+                    "starts_with": "YES"
+                  }
+                ]
+              }
+            ]
+          },
+          "next": "ADD_NUM"
+        },
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_NUM"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "JUDGE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "next": "SPLIT_SEC"
+        },
+        {
+          "fail": "judge_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "ADD_NUM",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "chosen",
+          "value": "param.cur_num"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "ADD_TEXT"
+        },
+        {
+          "fail": "choice_not_collected"
+        }
+      ]
+    },
+    {
+      "id": "ADD_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "chosen_texts",
+          "value": "param.sec_text"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_NUM"
+        },
+        {
+          "fail": "choice_not_collected"
+        }
+      ]
+    },
+    {
+      "id": "SPLIT_SEC",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "split_text_to_deque",
+        "function_parameters": {
+          "text": "param.sec_text",
+          "param_name": "part_queue",
+          "chunk_size": 20000
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_PART"
+        },
+        {
+          "fail": "section_not_split"
+        }
+      ]
+    },
+    {
+      "id": "POP_PART",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "part_queue",
+          "param_name": "sec_part",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "POP_NUM"
+        },
+        {
+          "next": "JUDGE_PART"
+        }
+      ]
+    },
+    {
+      "id": "JUDGE_PART",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "judge",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is one section of the page ${param.cur_url}, under its heading, or a part of a long section.\n\nSection:\n${param.sec_part}\n\nDoes this text itself state information that serves the goal? Navigation, link lists and text about other subjects do not. Answer with one word: yes or no.",
+        "answer": [
+          {
+            "name": "verdict",
+            "description": "yes or no"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "any_of": [
+                  {
+                    "starts_with": "yes"
+                  },
+                  {
+                    "starts_with": "Yes"
+                  },
+                  {
+                    "starts_with": "YES"
+                  }
+                ]
+              }
+            ]
+          },
+          "next": "ADD_PART_NUM"
+        },
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_PART"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "JUDGE_PART",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "next": "POP_PART"
+        },
+        {
+          "fail": "judge_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "ADD_PART_NUM",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "chosen",
+          "value": "param.cur_num"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "ADD_PART_TEXT"
+        },
+        {
+          "fail": "choice_not_collected"
+        }
+      ]
+    },
+    {
+      "id": "ADD_PART_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "chosen_texts",
+          "value": "param.sec_part"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_PART"
+        },
+        {
+          "fail": "choice_not_collected"
+        }
+      ]
+    },
+    {
+      "id": "END_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.chosen"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "[]"
+          },
+          "next": "STASH_NOTHING"
+        },
+        {
+          "next": "SECTIONS"
+        }
+      ]
+    },
+    {
+      "id": "STASH_UNREAD",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "page_items",
+          "value": "(page not read)"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "STASH_URL"
+        },
+        {
+          "fail": "stash_not_written"
+        }
+      ]
+    },
+    {
+      "id": "STASH_NOTHING",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "page_items",
+          "value": "(nothing for the goal)"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "STASH_URL"
+        },
+        {
+          "fail": "stash_not_written"
+        }
+      ]
+    },
+    {
+      "id": "STASH_URL",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "page_urls",
+          "value": "param.cur_url"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_PAGE"
+        },
+        {
+          "fail": "stash_not_written"
+        }
+      ]
+    },
+    {
+      "id": "SECTIONS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "html_sections_to_artifact",
+        "function_parameters": {
+          "source_artifact_name": "page_html",
+          "artifact_name": "page_text",
+          "artifact_path": "work/page.txt",
+          "sections": "param.chosen",
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ],
+          "drop_navigation": true,
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_TEXT"
+        },
+        {
+          "fail": "sections_not_written"
+        }
+      ]
+    },
+    {
+      "id": "READ_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "read_text_file",
+        "function_parameters": {
+          "file_path": "artifact.page_text",
+          "param_name": "page_text"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "STASH_TEXT"
+        },
+        {
+          "fail": "page_text_not_read"
+        }
+      ]
+    },
+    {
+      "id": "STASH_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "page_items",
+          "value": "param.page_text"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "STASH_URL"
+        },
+        {
+          "fail": "stash_not_written"
+        }
+      ]
+    },
+    {
+      "id": "INIT_WORK_ITEMS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "work_items",
+          "items": "param.page_items"
+        }
+      },
+      "transitions": [
+        {
+          "next": "INIT_WORK_URLS"
+        }
+      ]
+    },
+    {
+      "id": "INIT_WORK_URLS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "work_urls",
+          "items": "param.page_urls"
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_WORK"
+        }
+      ]
+    },
+    {
+      "id": "POP_WORK",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "work_urls",
+          "param_name": "cur_url",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "COMPOSE"
+        },
+        {
+          "next": "POP_ITEM"
+        }
+      ]
+    },
+    {
+      "id": "POP_ITEM",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "work_items",
+          "param_name": "page_item",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "COMPOSE"
+        },
+        {
+          "next": "CHECK_ITEM"
+        }
+      ]
+    },
+    {
+      "id": "CHECK_ITEM",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.page_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "(page not read)"
+          },
+          "next": "SKIP_PAGE"
+        },
+        {
+          "validator": {
+            "equals": "(nothing for the goal)"
+          },
+          "next": "SKIP_IRRELEVANT"
+        },
+        {
+          "next": "FITS"
+        }
+      ]
+    },
+    {
+      "id": "FITS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.cur_url"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "function_name": "is_text_length_at_most",
+            "function_parameters": {
+              "text": "param.page_item",
+              "maximum": 60000
+            }
+          },
+          "next": "SUMMARIZE"
+        },
+        {
+          "next": "SPLIT_TEXT"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "worker",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is the text of one page: the sections chosen for the goal, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_item}\n\nCollect from the text what serves the goal, in about 200 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. If the text holds nothing for the goal, say so in one sentence. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, in your own words and not in the goal's wording, and \"page_summary\", the collected information as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "page_title",
+            "type": "str",
+            "description": "A heading for the page's entry, at most ten words, in the model's own words"
+          },
+          {
+            "name": "page_summary",
+            "type": "str",
+            "description": "What the page states for the goal, as plain prose"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_ENTRY"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "next": "SPLIT_TEXT"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SPLIT_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "split_text_to_deque",
+        "function_parameters": {
+          "text": "param.page_item",
+          "param_name": "chunk_queue",
+          "chunk_size": 6000
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_PARTS"
+        },
+        {
+          "fail": "page_text_not_split"
+        }
+      ]
+    },
+    {
+      "id": "INIT_PARTS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "part_summaries",
+          "template_text": ""
+        }
+      },
+      "transitions": [
+        {
+          "next": "POP_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "POP_CHUNK",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "chunk_queue",
+          "param_name": "cur_chunk",
+          "on_empty": "empty",
+          "on_set": "has_item"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "equals": "empty"
+          },
+          "next": "SUMMARIZE_PARTS"
+        },
+        {
+          "next": "SUMMARIZE_CHUNK"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE_CHUNK",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "worker",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nThe page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nCollect from this part what serves the goal, in about 80 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. If the part holds nothing for the goal, answer with an empty line. Answer with the text alone, without a preamble.",
+        "answer": [
+          {
+            "name": "part_summary",
+            "description": "What this part states for the goal, about 80 words"
+          }
+        ],
+        "format": "text",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_PART"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE_CHUNK",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "chunk_too_large"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "APPEND_PART",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "part_summaries",
+          "template_text": "${param.part_summary}",
+          "mode": "append",
+          "separator": "\n\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_CHUNK"
+        },
+        {
+          "fail": "parts_not_collected"
+        }
+      ]
+    },
+    {
+      "id": "SUMMARIZE_PARTS",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "worker",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nThe page ${param.cur_url} was too large to read at once, so it was read part by part.\n\nWhat was collected from its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge it into one text of about 200 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, in your own words and not in the goal's wording, and \"page_summary\", the merged text as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "page_title",
+            "type": "str",
+            "description": "A heading for the page's entry, at most ten words, in the model's own words"
+          },
+          {
+            "name": "page_summary",
+            "type": "str",
+            "description": "What the page states for the goal, as plain prose"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "APPEND_ENTRY"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "SUMMARIZE_PARTS",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "parts_too_large"
+        },
+        {
+          "fail": "summary_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "SKIP_PAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "This page could not be read."
+        }
+      },
+      "transitions": [
+        {
+          "next": "SKIP_TITLE"
+        }
+      ],
+      "save_as": "page_summary"
+    },
+    {
+      "id": "SKIP_IRRELEVANT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "This page holds nothing for the goal."
+        }
+      },
+      "transitions": [
+        {
+          "next": "SKIP_TITLE"
+        }
+      ],
+      "save_as": "page_summary"
+    },
+    {
+      "id": "SKIP_TITLE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.cur_url"
+        }
+      },
+      "transitions": [
+        {
+          "next": "APPEND_ENTRY"
+        }
+      ],
+      "save_as": "page_title"
+    },
+    {
+      "id": "APPEND_ENTRY",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "digest_entries",
+          "template_path": "documentation-digest-entry.tmpl",
+          "mode": "append",
+          "separator": "\n\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "POP_WORK"
+        },
+        {
+          "fail": "entry_not_written"
+        }
+      ]
+    },
+    {
+      "id": "COMPOSE",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "worker",
+        "prompt": "You are the editor of a collection of information gathered from documentation pages for this goal: ${param.goal}\n\nBelow are its entries in Markdown, one page each, with a heading, the collected text and its source line. An entry reading \"This page could not be read.\" marks a page that could not be read, and one reading \"This page holds nothing for the goal.\" a page left out.\n\nEntries:\n${param.digest_entries}\n\nWrite a title of at most ten words naming what the entries cover, in your own words and not in the goal's wording, and an opening paragraph of about 60 words on what the entries report. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "digest_title",
+            "type": "str",
+            "description": "The title of the digest, as plain text"
+          },
+          {
+            "name": "digest_intro",
+            "type": "str",
+            "description": "The opening paragraph of the digest, about 60 words"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "max_attempts": 3,
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_MARKDOWN"
+        },
+        {
+          "errors": [
+            "transient",
+            "rate_limited",
+            "timeout",
+            "llm_answer_invalid"
+          ],
+          "next": "COMPOSE",
+          "attempts": true
+        },
+        {
+          "errors": [
+            "context_overflow"
+          ],
+          "fail": "entries_too_large"
+        },
+        {
+          "fail": "digest_unavailable"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_MARKDOWN",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_artifact",
+        "function_parameters": {
+          "artifact_name": "digest_md",
+          "template_path": "documentation-digest.tmpl",
+          "artifact_path": "digest/digest.md",
+          "artifact_description": "The digest as Markdown: the title and opening by the model, the entries by the engine"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_PDF"
+        },
+        {
+          "fail": "digest_not_written"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_PDF",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "write_pdf_artifact",
+        "function_parameters": {
+          "source_artifact_name": "digest_md",
+          "artifact_name": "digest_pdf",
+          "artifact_path": "digest/digest.pdf",
+          "artifact_description": "The digest as PDF"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "stop": true
+        },
+        {
+          "fail": "digest_pdf_not_written"
+        }
+      ]
+    }
+  ]
+}

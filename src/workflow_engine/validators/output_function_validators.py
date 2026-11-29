@@ -1,6 +1,7 @@
 from collections.abc import Iterable, Sized
 from pathlib import Path
 
+from workflow_engine.exceptions import FunctionRuntimeError
 from workflow_engine.output import ActionNodeOutput
 from workflow_engine.registry.function_registry import (
     register_validator,
@@ -71,6 +72,33 @@ def is_collection_size_at_least(
         minimum: The number of items from which the check holds.
     """
     return len(collection) >= minimum
+
+
+@register_validator(summary="A text holds at most a configured number of characters")
+def is_text_length_at_most(
+    text: object,
+    maximum: int,
+) -> bool:
+    """Holds when the configured text holds at most 'maximum' characters.
+
+    The bound of a prompt in the graph: a model server may truncate an overlong prompt and answer it
+    without reporting an overflow, so a workflow checks the text before the call and routes a text
+    over the bound to a branch that splits it. Characters are counted, not tokens - the engine carries
+    no tokenizer (ADR 014) - so the bound is chosen with a margin for the model's window. The engine
+    resolves 'param.<name>' before the check; a value that is not a string is measured as its text,
+    by the one rendering rule (ADR 008).
+
+    Args:
+        text: The text to measure, normally a 'param.<name>' reference to a text parameter.
+        maximum: The largest number of characters for which the check holds.
+    """
+    if isinstance(maximum, bool) or not isinstance(maximum, int) or maximum < 0:
+        raise FunctionRuntimeError(
+            function_name="is_text_length_at_most",
+            message=f"maximum: Argument {maximum!r} is not a non-negative integer",
+        )
+    measured = text if isinstance(text, str) else render_value_as_text(text)
+    return len(measured) <= maximum
 
 
 @register_validator(summary="Output text is one of the members of a listed collection")

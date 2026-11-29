@@ -91,16 +91,27 @@ def read_folder_items_to_deque(
 def init_deque_param(
     param_name: Annotated[str, "Name of the state parameter to create as a deque"],
     items: Annotated[list | None, "Initial items of the deque, front first; empty when omitted"] = None,
+    allow_overwrite: Annotated[
+        bool, "Seed the parameter again when it already exists, for a work queue inside a loop"
+    ] = False,
 ) -> ActionNodeOutput:
     """Create a deque parameter seeded with the given items.
 
     The main operator use is to prepare a work queue before a traversal loop: seed it with the
     starting items, extend it with functions such as 'enqueue_folder_entries', and consume it
     with 'set_param_from_deque'.
+
+    A parameter that already exists is not overwritten unless 'allow_overwrite' says so, and the
+    write fails with 'param_overwrite_forbidden' instead, for the same reason 'init_list_param'
+    refuses: a queue that survives the loop it was made for is nearly always a mistake. An inner
+    loop that walks a fresh queue on every pass of an outer one - the sections of one page among
+    many - is the case that asks for it.
     """
     return ActionNodeOutput(
         output_text=param_name,
-        param_writes={param_name: ParamWrite(mode=WriteParamMode.SET, value=deque(items or []))},
+        param_writes={
+            param_name: ParamWrite(mode=WriteParamMode.SET, value=deque(items or []), allow_overwrite=allow_overwrite)
+        },
     )
 
 
