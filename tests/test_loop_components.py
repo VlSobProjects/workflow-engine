@@ -93,6 +93,68 @@ class TestSeedingAQueueAgain:
         assert state.get_param("seen", list) == [1, 2, 1, 2]
 
 
+class TestAValueOfAnotherTypeOverAParameter:
+    def test_a_queue_of_numbers_walked_to_its_end_leaves_a_session_that_loads(self, tmp_path: Path):
+        """'set_param_from_deque' writes its 'on_empty' text over the last number it popped; the state must
+        keep a codec that reads that text back, or every later command on the session fails to load it."""
+
+        workflow = {
+            "schema_version": "1",
+            "flow_id": "numbers-to-the-end",
+            "start_node_id": "INIT",
+            "nodes": [
+                _function_node(
+                    "INIT", "init_deque_param", {"param_name": "numbers", "items": [1, 2]}, [{"next": "POP"}]
+                ),
+                _function_node(
+                    "POP",
+                    "set_param_from_deque",
+                    {"deque_param_name": "numbers", "param_name": "number", "on_empty": "empty", "on_set": "has_item"},
+                    [{"validator": {"equals": "empty"}, "stop": True}, {"next": "POP"}],
+                ),
+            ],
+        }
+        workflow_path = tmp_path / "workflow.json"
+        workflow_path.write_text(json.dumps(workflow))
+        engine = create_engine(tmp_path)
+        session_id = engine.init_new_session(workflow_path)
+        engine.start_workflow(session_id)
+
+        reloaded = create_engine(tmp_path).get_status(session_id=session_id)
+
+        assert reloaded.get_param("number", str) == "empty"
+
+    def test_a_value_of_the_same_type_keeps_the_parameter_s_codec(self, tmp_path: Path):
+        state = _run(
+            tmp_path,
+            {
+                "schema_version": "1",
+                "flow_id": "same-type",
+                "start_node_id": "INIT",
+                "nodes": [
+                    _function_node(
+                        "INIT", "init_deque_param", {"param_name": "numbers", "items": [1, 2]}, [{"next": "POP"}]
+                    ),
+                    _function_node(
+                        "POP",
+                        "set_param_from_deque",
+                        {"deque_param_name": "numbers", "param_name": "number", "on_set": "has_item"},
+                        [{"next": "POP_AGAIN"}],
+                    ),
+                    _function_node(
+                        "POP_AGAIN",
+                        "set_param_from_deque",
+                        {"deque_param_name": "numbers", "param_name": "number", "on_set": "has_item"},
+                        [{"stop": True}],
+                    ),
+                ],
+            },
+        )
+
+        assert state.get_param("number", int) == 2
+        assert state.params["number"].codec.python_type() is int
+
+
 class TestBoundingATextByItsLength:
     def test_a_text_within_the_bound_holds(self):
         assert is_text_length_at_most("12345", 5) is True

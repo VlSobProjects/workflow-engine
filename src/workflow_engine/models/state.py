@@ -871,6 +871,22 @@ class StateModel:
     def add_parameter(self, param_name: str, param_value: object):
         self.params[param_name] = ActionParameter.create(self.current_node_id, param_name, param_value)
 
+    def _overwrite(self, param_name: str, value: object) -> None:
+        """Give an existing parameter a new value, and the codec of that value when the old one cannot hold it.
+
+        A parameter keeps its producer, and its codec while the new value is of the codec's type. A value
+        of another type takes the codec a new parameter would get: kept under the old one, the state
+        would be written with a value its codec cannot read back, and the session would fail to load —
+        the case of 'set_param_from_deque' writing its 'on_empty' text over the last number it popped.
+        """
+        param = self.params[param_name]
+        if value is None or param.codec.can_decode(value):
+            param.value = value
+        else:
+            self.params[param_name] = ActionParameter(
+                source_node_id=param.source_node_id, name=param_name, value=value, codec=find_codec(value)
+            )
+
     def _param_write(self, param_name: str, param_write: ParamWrite, source_node_id: str) -> tuple[str, str] | None:
         """Apply one typed write to the bus, recording ``source_node_id`` as the producer of a new value.
 
@@ -890,7 +906,7 @@ class StateModel:
                 else:
                     self.params[param_name].value = result.collection
             elif param_write.allow_overwrite or param_write.mode == WriteParamMode.REPLACE:
-                self.params[param_name].value = param_write.value
+                self._overwrite(param_name, param_write.value)
             else:
                 return (
                     PARAM_OVERWRITE_FORBIDDEN,
