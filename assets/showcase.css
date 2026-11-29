@@ -230,3 +230,21 @@ th { background: var(--raised); font-size: .76rem; text-transform: uppercase; le
 .state.stop { background: var(--stop-soft); } .state.stop b { color: var(--stop); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* several playable runs behind one row of buttons; a played run inside a section, its stages lit as it goes */
+.plays { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; min-width: 0; }
+.plays > .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.player.flat { box-shadow: none; }
+.steps li { transition: box-shadow .15s; }
+.steps li.on { box-shadow: 0 0 0 2px var(--code-ink); }
+.steps li.m.on { box-shadow: 0 0 0 2px var(--model); }
+.steps li.h.on { box-shadow: 0 0 0 2px var(--human); }
+
+/* the published runs listed as cards of the same make as the ways compared above them */
+.variants.listed { list-style: none; padding: 0; margin: 0; }
+.variants.listed .row { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; justify-content: space-between; }
+.variants.listed .when { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.variants.listed h3 a { color: inherit; text-decoration: none; }
+.variants.listed h3 a:hover { text-decoration: underline; }
+.variants.listed .pages a { display: block; overflow-wrap: anywhere; }
+.over { font-size: 1.1rem; margin-top: .75rem; }
