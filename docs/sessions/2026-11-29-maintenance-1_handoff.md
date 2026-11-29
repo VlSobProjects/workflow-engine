@@ -55,6 +55,8 @@ every run as a page of its own beside the demonstration of roadmap step 17.
 - After the merge: the first runs from CI published the step 17 pages and one judged digest (68 s)
   on `gh-pages`; switching the Pages source started no build, and a push made with the workflow token
   may start none either, so both workflows ask Pages for a build after their push.
+- From CI, on the same two database pages and goal: judged 68 s, refined 88 s, whole page 50 s, each
+  published as a page of its own; the three rows are in the registry of live measurements.
 
 ## Decisions
 1. **The site is the `gh-pages` branch, a folder per digest run.** Not taken: a Pages artifact rebuilt
