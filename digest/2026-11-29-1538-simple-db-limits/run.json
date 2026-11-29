@@ -1,0 +1,15 @@
+{
+  "title": "Database Capacity Constraints and Configuration Boundaries",
+  "scenario": "simple",
+  "goal": "Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded",
+  "pages": [
+    "https://www.postgresql.org/docs/current/limits.html",
+    "https://www.sqlite.org/limits.html"
+  ],
+  "models": {
+    "local": "gemma4:26b-a4b-it-q8_0"
+  },
+  "seconds": 50,
+  "written": "2026-11-29 15:38 UTC",
+  "commit": "2ea1b84c24cb807cffe53d62f03c7e41d1a9a910"
+}
