@@ -560,6 +560,8 @@ def player(ctx: Context, run: Run, title: str, report: str = "", *, described: b
     note = f"Code took {duration(run.ms('c'))} of the {duration(run.ms())}." + (
         " The model took the rest." if run.count("m") and not run.count("h") else ""
     )
+    if not run.count("m") and not run.count("h"):
+        note = "Every step is code."
     return (
         f'<div class="player{" flat" if described else ""}" data-player data-report="{e(report)}" '
         'aria-label="A real run, playable step by step">'
@@ -755,24 +757,28 @@ def digest_excerpt(ctx: Context, run: Digest) -> str:
 
 
 def run_item(ctx: Context, run: Digest, prefix: str) -> str:
+    """One published run as a card of a list: its way and day, its title, goal, steps, numbers, pages, addresses."""
     folder = f"{prefix}{e(run.folder)}/"
-    pages = ", ".join(f'<a href="{e(url)}">{e(url)}</a>' for url in run.pages)
-    names = {
-        "digest.md": ("", "page"),
-        "digest.pdf": ("digest.pdf", "PDF"),
-        "report.html": ("report.html", "every step"),
-    }
-    files = ", ".join(
-        f'<a href="{folder}{name}">{label}</a>' for key, (name, label) in names.items() if key in run.files
-    )
-    files += f', <a href="{folder}digest.md">Markdown</a>' if "digest.md" in run.files else ""
-    facts = " · ".join(
-        part for part in (e(way_label(ctx, run)), e(run.written), run.took, models_line(ctx, run)) if part
-    )
-    return (
-        f'<li><a href="{folder}">{e(run.title)}</a><span>Goal: {e(run.goal)}</span><span>{facts}</span>'
-        f"{strip(run.run) if run.run else ''}<span>Pages: {pages}</span><span>{files}</span></li>"
-    )
+    title = f'<a href="{folder}">{e(run.title)}</a>' if "digest.md" in run.files else e(run.title)
+    parts = [
+        f'<div class="row"><span class="tag m">{e(way_label(ctx, run))}</span>'
+        f'<span class="when">{e(run.written)}</span></div><h3>{title}</h3>'
+    ]
+    if run.goal:
+        parts.append(f'<p class="cap"><span>Goal</span>{e(run.goal)}</p>')
+    if run.run:
+        parts.append(strip(run.run))
+    parts.append(nums(digest_numbers(run)))
+    if run.pages:
+        pages = "".join(f'<a href="{e(url)}">{e(host_path(url))}</a>' for url in run.pages)
+        parts.append(f'<p class="cap pages"><span>Pages</span>{pages}</p>')
+    if models_line(ctx, run):
+        parts.append(f'<p class="models">{models_line(ctx, run)}</p>')
+    links = digest_links(run, prefix)
+    if "digest.md" in run.files:
+        links = links.replace("</div>", f'<a href="{folder}digest.md">Markdown</a></div>')
+    parts.append(links)
+    return f'<li class="var">{"".join(parts)}</li>'
 
 
 def digest_page(ctx: Context, runs: list[Digest]) -> str:
@@ -822,7 +828,7 @@ def digest_page(ctx: Context, runs: list[Digest]) -> str:
     body.append(
         '<section class="sec" id="runs"><h2>Every run</h2>'
         f'<p class="sub">{plural(len(runs), "run")} published, newest first.</p>'
-        f'<ul class="runs">{every}</ul></section>'
+        f'<ul class="variants listed">{every}</ul></section>'
     )
     links = []
     if "report.html" in lead.files:
@@ -1295,8 +1301,8 @@ def start_page(ctx: Context, runs: list[Digest], demos: list[Demo], others: list
     if runs:
         latest = "".join(run_item(ctx, run, "digest/") for run in runs[:LATEST])
         demonstrations.append(
-            f'<h3>Latest digest runs</h3><ul class="runs">{latest}</ul>'
-            '<p><a href="digest/#runs">Every published digest run</a></p>'
+            f'<h3 class="over">Latest digest runs</h3><ul class="variants listed">{latest}</ul>'
+            '<p><a class="btn small ghost" href="digest/#runs">Every published digest run</a></p>'
         )
     body.append(f'<section class="sec" id="demos">{"".join(demonstrations)}</section>')
 

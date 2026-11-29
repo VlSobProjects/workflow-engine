@@ -116,7 +116,8 @@ def test_both_kinds_of_page_are_listed_and_the_newest_run_comes_first(tmp_path: 
     assert 'href="folder-inventory-to-csv.html"' in root
     assert 'href="folder-inventory-to-csv/"' in root
     assert root.index("New goal") < root.index("Old goal")
-    assert gallery.index("Goal: New goal") < gallery.index("Goal: Old goal")
+    listed = gallery[gallery.index('id="runs"') :]
+    assert listed.index("New goal") < listed.index("Old goal")
     assert 'href="digest/2026-11-29-1200-judged-new/digest.pdf"' in root
     assert 'href="2026-11-29-1000-judged-old/report.html"' in gallery
     assert "0123456" in root
