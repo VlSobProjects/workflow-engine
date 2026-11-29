@@ -122,3 +122,6 @@ pip-selfcheck.json
 
 ### Local workflow-engine runtime root (default work_dir of CLI runs)
 .workflow-engine/
+
+# The CI scripts of the published site, not a virtual environment.
+!/.github/scripts/

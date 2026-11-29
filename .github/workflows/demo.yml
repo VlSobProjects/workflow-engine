@@ -2,15 +2,16 @@ name: Demonstration
 
 # The public demonstration (roadmap step 17): runs shipped examples that need no model server, writes
 # the ADR 022 report of each session and publishes the reports on GitHub Pages. Started by hand only:
-# `gh workflow run demo.yml --ref development`. Pages must have "GitHub Actions" as its source.
+# `gh workflow run demo.yml --ref development`. The site is the gh-pages branch, which Pages serves
+# from its root; the documentation digest runs of digest.yml live in its digest/ folder beside these.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: demo-pages
+  group: gh-pages
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +25,7 @@ jobs:
         run: |
           {
             echo "WORK_DIR=$RUNNER_TEMP/demo-work"
-            echo "SITE_DIR=$RUNNER_TEMP/demo-site"
+            echo "SITE_DIR=$RUNNER_TEMP/site"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.3.3
@@ -32,6 +33,16 @@ jobs:
           python-version: "3.13"
       - name: Install the locked environment
         run: uv sync --locked
+
+      - name: Check out the published site
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch --depth 1 origin gh-pages:refs/remotes/origin/gh-pages
+            git worktree add "$SITE_DIR" origin/gh-pages
+            git -C "$SITE_DIR" switch -c gh-pages
+          else
+            git worktree add --orphan -b gh-pages "$SITE_DIR"
+          fi
 
       - name: Run folder-inventory-to-csv
         run: |
@@ -65,78 +76,27 @@ jobs:
           uv run workflow-engine report --work-dir "$WORK_DIR" --session-id "$session" \
             --output "$SITE_DIR/approve-and-copy.html"
 
-      - name: Write the index page
+      - name: Write the index pages and publish
         env:
           COMMIT: ${{ github.sha }}
           REF: ${{ github.ref_name }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          short="${COMMIT:0:7}"
-          written=$(date -u +"%Y-%m-%d %H:%M UTC")
-          cat > "$SITE_DIR/index.html" <<EOF
-          <!doctype html>
-          <html lang="en">
-          <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>workflow-engine demonstration</title>
-          <style>
-          :root { --bg: #fbfbfa; --fg: #1d1d1b; --muted: #5f5f5a; --line: #deddd8; --link: #1f5fbf; }
-          @media (prefers-color-scheme: dark) {
-            :root { --bg: #171716; --fg: #ecebe6; --muted: #a3a29c; --line: #34332f; --link: #8ab4f8; }
-          }
-          body { margin: 0; background: var(--bg); color: var(--fg);
-                 font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-          main { max-width: 44rem; margin: 0 auto; padding: 2.5rem 16px; }
-          h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
-          p { margin: .5rem 0 1rem; }
-          a { color: var(--link); }
-          ul { list-style: none; padding: 0; margin: 1.5rem 0; border-top: 1px solid var(--line); }
-          li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
-          li a { font-weight: 600; }
-          li span { display: block; color: var(--muted); }
-          footer { color: var(--muted); font-size: .9rem; }
-          code { font-size: .9em; }
-          </style>
-          </head>
-          <body>
-          <main>
-          <h1>workflow-engine demonstration</h1>
-          <p>Each page below is the report the engine's <code>report</code> command wrote for one session
-          of a shipped example, run in CI on demand, beside the files the run delivered. None of these
-          runs calls a model.</p>
-          <ul>
-          <li><a href="folder-inventory-to-csv.html">folder-inventory-to-csv</a>
-          <span>Walks the <code>examples/</code> folder and writes a CSV inventory and a per-folder report: a completed run with its loop folded on the path.
-          Its deliverables as the run exported them: <a href="folder-inventory-to-csv/reports/file_scan_table.csv">file_scan_table.csv</a>,
-          <a href="folder-inventory-to-csv/reports/file_scan_report.txt">file_scan_report.txt</a>.</span></li>
-          <li><a href="approve-and-copy-paused.html">approve-and-copy, paused</a>
-          <span>The run stopped on its question, before anyone answered: the pending question and the command that continues it.</span></li>
-          <li><a href="approve-and-copy.html">approve-and-copy, answered</a>
-          <span>The same session after a scripted answer approved the copy: completed.</span></li>
-          </ul>
-          <footer>Written ${written} from <a href="${REPO_URL}/commit/${COMMIT}"><code>${short}</code></a>
-          on <code>${REF}</code> · <a href="${REPO_URL}">source</a></footer>
-          </main>
-          </body>
-          </html>
+          cat > "$SITE_DIR/demo.json" <<'EOF'
+          {"items": [
+            {"href": "folder-inventory-to-csv.html", "title": "folder-inventory-to-csv",
+             "text": "Walks the <code>examples/</code> folder and writes a CSV inventory and a per-folder report: a completed run with its loop folded on the path. Its deliverables as the run exported them: <a href=\"folder-inventory-to-csv/reports/file_scan_table.csv\">file_scan_table.csv</a>, <a href=\"folder-inventory-to-csv/reports/file_scan_report.txt\">file_scan_report.txt</a>."},
+            {"href": "approve-and-copy-paused.html", "title": "approve-and-copy, paused",
+             "text": "The run stopped on its question, before anyone answered: the pending question and the command that continues it."},
+            {"href": "approve-and-copy.html", "title": "approve-and-copy, answered",
+             "text": "The same session after a scripted answer approved the copy: completed."}
+          ]}
           EOF
-
-      - uses: actions/upload-pages-artifact@v5.0.0
-        with:
-          path: ${{ env.SITE_DIR }}
-
-  deploy:
-    name: publish on GitHub Pages
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5.0.1
+          uv run python .github/scripts/pages_index.py "$SITE_DIR" "$REPO_URL" "$COMMIT" "$REF"
+          touch "$SITE_DIR/.nojekyll"
+          cd "$SITE_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish the demonstration from ${COMMIT:0:7}"
+          git push origin gh-pages
