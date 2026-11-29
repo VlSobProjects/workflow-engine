@@ -70,11 +70,10 @@ every run as a page of its own beside the demonstration of roadmap step 17.
   the server by its IPv4 address, which changes when the server's address does.
 
 ## Next steps
-1. The owner sets the secret `DIGEST_BASE_URL` (`http://<IPv4>:<port>/v1`) and pushes `development`.
-2. `gh workflow run demo.yml --ref development` creates the `gh-pages` branch with the step 17 pages;
-   the owner then switches the Pages source to "Deploy from a branch", `gh-pages`, root.
-3. `gh workflow run digest.yml --ref development -f scenario=judged -f pages=... -f goal=...` publishes
-   the first digest run; its row goes into the registry of live measurements.
+1. Done on 2026-11-29: the secret set, `development` pushed, the `gh-pages` branch created by
+   `demo.yml`, the Pages source switched to it, and three digest runs published from CI.
+2. The next session makes the showcase presentable and tells the consumers what changed, as session
+   `2026-11-29-documentation-2` plans it.
 
 ## References
 - Branch: `chore/digest-pipeline`
