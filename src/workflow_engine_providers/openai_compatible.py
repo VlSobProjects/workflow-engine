@@ -49,8 +49,9 @@ ERROR_BODY_LIMIT = 500
 
 TIMEOUT_OPTION = "timeout"
 SYSTEM_OPTION = "system"
-ADAPTER_OWN_OPTIONS = (TIMEOUT_OPTION, SYSTEM_OPTION)
-"""The two keys this adapter consumes itself; every other option is sent to the server unread."""
+BODY_FIELDS_OPTION = "body_fields"
+ADAPTER_OWN_OPTIONS = (TIMEOUT_OPTION, SYSTEM_OPTION, BODY_FIELDS_OPTION)
+"""The keys this adapter consumes itself; every other option is sent to the server unread."""
 
 RESPONSE_FORMAT_KEY = "response_format"
 """The protocol's structured-output field. Set in a node's options, it is the author's own and wins."""
@@ -152,9 +153,12 @@ def _names_an_overflow(body: str) -> bool:
         f"'/{CHAT_COMPLETIONS_PATH}' suffix - typically the '/v1' root of the server.",
         "The credential is read from the environment variable named by 'api_key_env' at the moment "
         "of the call, and is sent as a bearer token. A server that needs none declares none.",
-        f"Every call option except '{TIMEOUT_OPTION}' and '{SYSTEM_OPTION}' is sent to the server as "
-        "a field of the request body, so temperature, token limits and any server-specific field "
-        "reach it without this adapter knowing them.",
+        f"Every call option except '{TIMEOUT_OPTION}', '{SYSTEM_OPTION}' and '{BODY_FIELDS_OPTION}' is "
+        "sent to the server as a field of the request body, so temperature, token limits and any "
+        "server-specific field reach it without this adapter knowing them.",
+        f"'{BODY_FIELDS_OPTION}' in the provider block's 'options' is a mapping of fields sent in the "
+        "body of every call - a server's switch for reasoning, say - so a definition need not name "
+        "what one server needs; a node's own option with the same key wins over the block's field.",
         "The constraint of a 'format: json' node becomes the request's "
         f"'{RESPONSE_FORMAT_KEY}': the derived JSON schema, without the strict mode, at level 'schema', "
         "and a JSON object at level 'json'. A node whose own options carry "
@@ -179,6 +183,13 @@ def _names_an_overflow(body: str) -> bool:
                 description=(
                     "A system message placed before the prompt. Declare it in the provider block's "
                     "'options' to apply it to every call, or on the node to apply it to one."
+                ),
+            ),
+            BODY_FIELDS_OPTION: ProviderOptionDoc(
+                type="object",
+                description=(
+                    "Fields sent in the request body of every call, declared in the provider block's "
+                    "'options'. A node's own option of the same key wins."
                 ),
             ),
             TIMEOUT_OPTION: ProviderOptionDoc(
@@ -214,6 +225,13 @@ class OpenAICompatibleProvider(BaseProvider):
                 f"'base_url': the address of the server, without the '/{CHAT_COMPLETIONS_PATH}' suffix."
             )
         self.endpoint = f"{settings.base_url.rstrip('/')}/{CHAT_COMPLETIONS_PATH}"
+        body_fields = settings.options.get(BODY_FIELDS_OPTION, {})
+        if not isinstance(body_fields, Mapping):
+            raise WorkflowConfigurationError(
+                f"Provider '{settings.name}' declares '{BODY_FIELDS_OPTION}' as {body_fields!r}: it must be a "
+                "mapping of request body fields."
+            )
+        self.body_fields: dict[str, Any] = dict(body_fields)
 
     def _option(self, options: Mapping[str, object], key: str) -> object | None:
         """One option as the call asks for it, else as the provider block asks for it. See ADR 014 §3.
@@ -268,6 +286,7 @@ class OpenAICompatibleProvider(BaseProvider):
 
     def _request(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> urllib.request.Request:
         body: dict[str, Any] = {"model": call.model, "messages": self._messages(call)}
+        body.update({key: value for key, value in self.body_fields.items() if key not in body})
         body.update({key: value for key, value in call.options.items() if key not in self.OWN_OPTIONS})
         if constraint_fields:
             body.update(constraint_fields)

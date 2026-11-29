@@ -7,13 +7,13 @@
       "name": "pages",
       "type": "list",
       "required": true,
-      "description": "Addresses of the public pages the digest is made of, in the order they are summarized, for example [\"https://example.org/release-notes\"]"
+      "description": "Addresses of the public pages the digest is made of, in the order they are presented, for example [\"https://example.org/release-notes\"]"
     },
     {
-      "name": "topic",
+      "name": "goal",
       "type": "str",
       "required": true,
-      "description": "What the pages are about, named in every prompt, for example \"model release notes\""
+      "description": "What the digest collects from the pages, named in every prompt as the measure of what is kept, for example \"API changes and incompatibilities\""
     }
   ],
   "deliverables": [
@@ -89,7 +89,6 @@
           "allow_overwrite": true
         }
       },
-      "max_attempts": 1,
       "transitions": [
         {
           "guard": {
@@ -118,7 +117,8 @@
         {
           "fail": "page_not_fetched"
         }
-      ]
+      ],
+      "max_attempts": 1
     },
     {
       "id": "EXTRACT",
@@ -129,7 +129,13 @@
           "source_artifact_name": "page_html",
           "artifact_name": "page_text",
           "artifact_path": "work/page.txt",
-          "allow_overwrite": true
+          "allow_overwrite": true,
+          "tags": [
+            "main",
+            "article",
+            "body"
+          ],
+          "drop_navigation": true
         }
       },
       "transitions": [
@@ -166,10 +172,35 @@
           "guard": {
             "no_error": true
           },
-          "next": "SUMMARIZE"
+          "next": "FITS"
         },
         {
           "fail": "page_text_not_read"
+        }
+      ]
+    },
+    {
+      "id": "FITS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.cur_url"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "function_name": "is_text_length_at_most",
+            "function_parameters": {
+              "text": "param.page_text",
+              "maximum": 60000
+            }
+          },
+          "next": "SUMMARIZE"
+        },
+        {
+          "next": "SPLIT_TEXT"
         }
       ]
     },
@@ -178,17 +209,17 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. Below is the text of one page of it.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nPick out what matters to a reader of a digest of ${param.topic} and summarize it in at most 150 words of plain prose. State only what the text says. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is the text of one page: the sections chosen for the goal, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_text}\n\nCollect from the text what serves the goal, in about 200 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. If the text holds nothing for the goal, say so in one sentence. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, in your own words and not in the goal's wording, and \"page_summary\", the collected information as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",
             "type": "str",
-            "description": "A heading for the page's entry in the digest, at most ten words"
+            "description": "A heading for the page's entry, at most ten words, in the model's own words"
           },
           {
             "name": "page_summary",
             "type": "str",
-            "description": "A summary of the page of at most 150 words"
+            "description": "What the page states for the goal, as plain prose"
           }
         ],
         "format": "json",
@@ -291,11 +322,11 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nPick out what matters to a reader of a digest of ${param.topic} in this part and summarize it in at most 80 words of plain prose. State only what the text says. Answer with the summary alone, without a preamble.",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nThe page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nCollect from this part what serves the goal, in about 80 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. If the part holds nothing for the goal, answer with an empty line. Answer with the text alone, without a preamble.",
         "answer": [
           {
             "name": "part_summary",
-            "description": "A summary of this part of the page of at most 80 words"
+            "description": "What this part states for the goal, about 80 words"
           }
         ],
         "format": "text",
@@ -359,17 +390,17 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are preparing a digest of ${param.topic}. The page ${param.cur_url} was too large to read at once, so it was summarized part by part.\n\nThe summaries of its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge them into one summary of the whole page of at most 150 words of plain prose. State only what the summaries say. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, and \"page_summary\", the summary as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are collecting information from documentation pages for this goal: ${param.goal}\n\nThe page ${param.cur_url} was too large to read at once, so it was read part by part.\n\nWhat was collected from its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge it into one text of about 200 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, in your own words and not in the goal's wording, and \"page_summary\", the merged text as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "page_title",
             "type": "str",
-            "description": "A heading for the page's entry in the digest, at most ten words"
+            "description": "A heading for the page's entry, at most ten words, in the model's own words"
           },
           {
             "name": "page_summary",
             "type": "str",
-            "description": "A summary of the whole page of at most 150 words"
+            "description": "What the page states for the goal, as plain prose"
           }
         ],
         "format": "json",
@@ -413,12 +444,12 @@
           "value": "This page could not be read."
         }
       },
-      "save_as": "page_summary",
       "transitions": [
         {
           "next": "SKIP_TITLE"
         }
-      ]
+      ],
+      "save_as": "page_summary"
     },
     {
       "id": "SKIP_TITLE",
@@ -429,12 +460,12 @@
           "value": "param.cur_url"
         }
       },
-      "save_as": "page_title",
       "transitions": [
         {
           "next": "APPEND_ENTRY"
         }
-      ]
+      ],
+      "save_as": "page_title"
     },
     {
       "id": "APPEND_ENTRY",
@@ -465,7 +496,7 @@
       "action_type": "llm",
       "action_parameters": {
         "provider": "local",
-        "prompt": "You are the editor of a digest of ${param.topic}. Below are its entries in Markdown, in the order the digest presents them: each is one page, with a heading, a summary and its source line. An entry that reads \"This page could not be read.\" marks a page that could not be read.\n\nEntries:\n${param.digest_entries}\n\nWrite the title of the digest and an opening paragraph of at most 60 words on what the pages have in common. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
+        "prompt": "You are the editor of a collection of information gathered from documentation pages for this goal: ${param.goal}\n\nBelow are its entries in Markdown, one page each, with a heading, the collected text and its source line. An entry reading \"This page could not be read.\" marks a page that could not be read, and one reading \"This page holds nothing for the goal.\" a page left out.\n\nEntries:\n${param.digest_entries}\n\nWrite a title of at most ten words naming what the entries cover, in your own words and not in the goal's wording, and an opening paragraph of about 60 words on what the entries report. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as plain prose. Answer with the JSON object alone, without a preamble and without code fences.",
         "answer": [
           {
             "name": "digest_title",
@@ -475,7 +506,7 @@
           {
             "name": "digest_intro",
             "type": "str",
-            "description": "The opening paragraph of the digest, at most 60 words"
+            "description": "The opening paragraph of the digest, about 60 words"
           }
         ],
         "format": "json",
@@ -503,7 +534,7 @@
           "errors": [
             "context_overflow"
           ],
-          "fail": "sections_too_large"
+          "fail": "entries_too_large"
         },
         {
           "fail": "digest_unavailable"
