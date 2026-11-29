@@ -97,7 +97,10 @@ it is, how a run went, what it delivered, with the details one link away.
    facts of the model that answered) and EX-51 (2026-11-27, the engine reports the resolved
    definition of the process it runs). Each is read against this project and its `What it changed`
    filled; what a letter asks of the engine becomes a note, a scenario or an ADR under the usual
-   rules.
+   rules. The same session lands the two other released letters that wait: EX-46 (2026-11-23, from
+   `JobSearch`: a new consumer proposed, mailbox triage into a task database with code, a local
+   model and a subscription-backed model in one run) and EX-47 (2026-11-27, from
+   `payment-reconciliation`: it joins the desk, the eight rules in force).
 3. **`llm-test-bench` told what was tested and what was fixed** (the same session, a `draft` the
    owner releases): the points session `2026-11-29-documentation-2` lists for every letter — what
    changed in the engine, in the content package and in the examples, and what the testing taught —
