@@ -34,6 +34,10 @@ owed an answer, and a plan of the sessions that follow.
   `2026-11-30-facts-of-the-model-that-answered` (EX-50),
   `2026-11-30-command-line-agent-as-a-provider` (EX-46, questions 1 and 2) and
   `2026-11-30-engine-as-orchestration-layer` (the owner's wider reading of EX-46, question 4).
+- A fifth note, `2026-11-30-a-project-developed-through-the-engine`, written after the merge and
+  committed on `development`: the owner's scenario of a project developed by a person and a coding
+  agent with the engine carrying the steps.
+- The branch was merged and `What it changed` of the seven letters filled on 2026-11-30.
 - The note `2026-11-21-storage-read-contract` amended with the resolved definition the bench asks for
   (EX-51) and with a finding made while answering EX-46: a session record keeps its work directory
   and its storage directory as absolute paths, so a session carried to another machine resumes only
@@ -68,7 +72,12 @@ owed an answer, and a plan of the sessions that follow.
    order of the roadmap, and an architecture session takes it.
 6. **EX-47 changes nothing**: a notice that `payment-reconciliation` joined the desk; its requests
    come as letters of their own.
-7. **No question letter was written.** The questions this session had for `JobSearch` were answered
+7. **The order of the three ADRs, confirmed by the owner**: the resolved definition, the entry
+   state of a visit, the member of the reply. A live call a step needs goes to the owner's second, processor-only model host.
+8. **A project developed through the engine is recorded as a note, not as a scenario document yet.**
+   It contradicts decision 4 at one point — a task carried out on a copy of the tree is a model with
+   tools — and the note states the two ways out without choosing.
+9. **No question letter was written.** The questions this session had for `JobSearch` were answered
    by the owner, and the answers are stated in EX-55 as what the engine takes as given.
 
 ## Open questions
@@ -84,8 +93,8 @@ owed an answer, and a plan of the sessions that follow.
 The plan, in order. "Alone" means a session may run to its commit message without the owner; every
 commit message is still shown first.
 
-1. **This branch merged**, then `What it changed` of the seven letters filled with the documents and
-   the commit, and the owner releases EX-55, EX-56 and EX-57.
+1. Done on 2026-11-30: the branch merged and `What it changed` of the seven letters filled. The
+   owner releases EX-55, EX-56 and EX-57.
 2. **The tests that name the path class by its 3.13 name** (`fix/`, implementation): three tests of
    `tests/test_help_contract.py` fail on Python 3.14; the name is derived from the class, and the
    same literal in `tests/test_codecs.py` and `tests/test_adr012_inputs_schema.py` is checked. Alone,
@@ -102,17 +111,19 @@ commit message is still shown first.
    servers' documentation is read first. Drafts may stand together; only one is in Implementing at a
    time (general rule 11). Not alone: every Draft is the owner's decision.
 6. **The Drafts implemented one after another** (`feature/adr_<n>-…`, implementation), in the order
-   the architecture session sets; proposed: the resolved definition, the entry state, the reply
-   member. Alone once a Draft is moved to Implementing: code, tests, `README.md`, the overview, and
-   the answer letter as a draft. A live call to a model server is the owner's.
+   decision 7 sets. Alone once a Draft is moved to
+   Implementing: code, tests, `README.md`, the overview, and the answer letter as a draft. A live call to a model, where a step needs one, is
+   made on the owner's second model host with a small model.
 7. **The command-line agent adapter** (architecture, then implementation): whether it stands on
    ADR 014 as written, the error mapping and the usage read from the command's documentation; then
    the adapter with tests on a scripted process. Alone after the design is agreed; a live run on a
    subscription is the owner's.
-8. **The orchestration note and the mailbox triage scenario** (architecture, then documentation):
-   the note `2026-11-30-engine-as-orchestration-layer` against `purpose.md` and the roadmap — what
-   moves ahead of step 14, the operator instruction, a database backend — and the scenario document
-   of the mailbox triage. Not alone.
+8. **The orchestration notes and the mailbox triage scenario** (architecture, then documentation):
+   the notes `2026-11-30-engine-as-orchestration-layer` and
+   `2026-11-30-a-project-developed-through-the-engine` against `purpose.md` and the roadmap — what
+   moves ahead of step 14, the operator instruction, a database backend, and whether a node may
+   hold an agent isolated to a copy of the tree — and the scenario document of the mailbox triage.
+   Not alone.
 9. **The process by which `llm-test-bench` tests workflows and single steps** (architecture), as
    `2026-11-29-maintenance-2` planned it, after step 5 so it stands on the Drafts.
 
@@ -130,6 +141,7 @@ commit message is still shown first.
 - Added: `docs/architecture/notes/2026-11-30-inputs-of-every-visit.md`,
   `docs/architecture/notes/2026-11-30-facts-of-the-model-that-answered.md`,
   `docs/architecture/notes/2026-11-30-command-line-agent-as-a-provider.md`,
-  `docs/architecture/notes/2026-11-30-engine-as-orchestration-layer.md`
+  `docs/architecture/notes/2026-11-30-engine-as-orchestration-layer.md`,
+  `docs/architecture/notes/2026-11-30-a-project-developed-through-the-engine.md`
 - Changed: `docs/architecture/notes/2026-11-21-storage-read-contract.md`,
   `docs/architecture/notes/README.md`, `docs/architecture/scenarios/model-call-reading.md`
