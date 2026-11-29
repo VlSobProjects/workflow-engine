@@ -5,13 +5,18 @@ browser shows: which tab is on screen, what folds, what opens, what the themes, 
 printing do, and that the page says what it needs when scripts are off.
 """
 
+import json
 import re
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
 
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from tests.browser.conftest import BUDGET, Report
+from workflow_engine.report.document import data_block
 
 pytestmark = pytest.mark.browser
 
@@ -228,4 +233,163 @@ def test_with_scripts_disabled_the_page_says_it_needs_javascript(browser: Browse
 
 
 def reports_session(page: Page) -> str:
-    return (page.locator("header.run .sid").text_content() or "").removeprefix("session ")
+    return page.locator("header.run .facts .sid").text_content() or ""
+
+
+def rewritten(report: Report, target: Path, change: Callable[[dict[str, Any]], None]) -> str:
+    """A copy of a written report with its model changed, for a fact no run of a shipped example gives."""
+    head, rest = report.path.read_text(encoding="utf-8").split('id="report-data">', 1)
+    block, tail = rest.split("</script>", 1)
+    model = json.loads(block)
+    change(model)
+    target.write_text(f'{head}id="report-data">{data_block(model)}</script>{tail}', encoding="utf-8")
+    return target.as_uri()
+
+
+def test_the_title_row_holds_the_flow_and_the_status_and_the_session_id_is_a_detail(
+    open_report: Opener, reports: dict[str, Report]
+):
+    page = open_report("completed")
+
+    expect(page.locator("header.run .title-row")).to_have_text("folder-inventory-to-csvcompleted")
+    expect(page.locator("header.run .facts .sid")).to_have_text(reports["completed"].session_id)
+
+
+def test_the_header_names_the_duration_in_plain_words(open_report: Opener):
+    facts = open_report("completed").locator("header.run .facts").first
+
+    expect(facts).not_to_contain_text("Last event")
+    expect(facts.locator("div", has_text="Duration").locator(".v")).to_have_text(re.compile(r"^\d+ ms$|^\d+\.\d s$"))
+
+
+@pytest.mark.parametrize(
+    ("milliseconds", "shown"),
+    [(112, "112 ms"), (2_500, "2.5 s"), (95_000, "1 min 35 s"), (7_500_000, "2 h 5 min")],
+)
+def test_a_duration_reads_in_the_unit_of_its_length(
+    open_report: Opener, page: Page, reports: dict[str, Report], tmp_path: Path, milliseconds: int, shown: str
+):
+    def change(model: dict[str, Any]) -> None:
+        session = model["session"]
+        started = datetime.fromisoformat(session["started_at"])
+        session["last_event_at"] = (started + timedelta(milliseconds=milliseconds)).isoformat()
+
+    page.goto(rewritten(reports["completed"], tmp_path / "report.html", change))
+
+    expect(page.locator("header.run .facts div", has_text="Duration").locator(".v")).to_have_text(shown)
+
+
+def test_a_type_shows_its_short_name_and_keeps_the_full_one_in_a_tooltip(
+    open_report: Opener, page: Page, reports: dict[str, Report], tmp_path: Path
+):
+    def change(model: dict[str, Any]) -> None:
+        model["definition"]["inputs"][0]["type"] = "pathlib._local.Path"
+        for parameter in model["parameters"]:
+            if parameter["name"] == "scan_root":
+                parameter["codec"] = "pathlib._local.Path"
+
+    page.goto(rewritten(reports["completed"], tmp_path / "report.html", change) + "#parameters")
+
+    label = page.locator("header.run .facts .label .ty")
+    expect(label).to_have_text("Path")
+    expect(label).to_have_attribute("title", "pathlib._local.Path")
+    expect(label).to_have_css("text-transform", "none")
+    codecs = {
+        row.locator("td").first.inner_text(): (
+            row.locator(".ty").inner_text(),
+            row.locator(".ty").get_attribute("title"),
+        )
+        for row in page.locator("#parameters tbody tr").all()
+    }
+    assert codecs["scan_root"] == ("Path", "pathlib._local.Path")
+    assert codecs["scan_queue"] == ("deque", "collections.deque")
+    assert codecs["cur_path"] == ("str", "builtins.str")
+
+
+def test_a_node_box_shows_its_function_name_whole(open_report: Opener):
+    page = open_report("completed")
+
+    names = page.locator(".diagram a.gn text.fn").all_text_contents()
+
+    assert "set_param_from_deque" in names
+    assert "dict_list_to_pretty_table" in names
+    assert not [name for name in names if "…" in name]
+
+
+def test_an_error_route_not_taken_is_marked_apart_from_a_failure(open_report: Opener):
+    page = open_report("completed")
+
+    expect(page.locator(".diagram .term.fail")).to_have_count(2)
+    expect(page.locator(".diagram .term.fail.taken")).to_have_count(0)
+    assert page.locator(".diagram .term.fail text").all_text_contents() == ["○ own code", "○ own code"]
+    expect(page.locator(".legend")).to_contain_text("error route declared, not taken in this run")
+    expect(page.locator(".legend")).to_contain_text("failed in this run under this code")
+
+    page.get_by_role("button", name="List").click()
+    expect(page.locator(".graph .to.fail")).to_have_count(0)
+    expect(page.locator(".graph .to.declared")).to_have_count(2)
+    expect(page.locator(".legend")).to_contain_text("error route declared, not taken in this run")
+
+
+def test_the_error_route_a_failed_run_took_carries_the_failure_mark(open_report: Opener):
+    page = open_report("failed")
+
+    expect(page.locator(".diagram .term.fail.taken text")).to_have_text("✕ own code")
+    assert sorted(page.locator(".diagram .term.fail text").all_text_contents()) == ["○ own code", "✕ own code"]
+
+    page.get_by_role("button", name="List").click()
+    expect(page.locator(".graph .to.fail")).to_have_text("✕ fail (own code)")
+    expect(page.locator(".graph .to.declared")).to_have_text("○ fail (own code)")
+
+    page.locator(".graph a.node", has_text="WRITE_TABLE").click()
+    expect(page.locator("#node-dlg .to.fail")).to_have_count(1)
+    page.keyboard.press("Escape")
+
+    page.locator("#tab-path").click()
+    expect(page.locator("#path .visit.failed .to.fail")).to_contain_text("✕ fail")
+
+
+def test_a_registered_deliverable_links_to_its_row_under_artifacts(open_report: Opener):
+    page = open_report("completed")
+
+    page.locator("header.run .facts a", has_text="file_scan_table").click()
+
+    expect(page.locator("#tab-artifacts")).to_have_attribute("aria-selected", "true")
+    assert shown_panels(page) == ["artifacts"]
+    expect(page.locator("#artifact-file-scan-table")).to_contain_text("reports/file_scan_table.csv")
+
+
+def test_a_deliverable_the_run_did_not_register_is_no_link(open_report: Opener):
+    page = open_report("failed")
+
+    deliverables = page.locator("header.run .facts div", has_text="Deliverables").locator(".v")
+    expect(deliverables).to_have_text("file_scan_table, file_scan_report")
+    expect(deliverables.locator("a")).to_have_count(0)
+
+
+def test_at_phone_width_the_transitions_of_a_node_keep_their_codes_whole(open_report: Opener, page: Page):
+    page.set_viewport_size({"width": 400, "height": 800})
+    page = open_report("completed", "node-write-table")
+
+    codes = page.locator("#node-dlg .codes code")
+    expect(codes).to_have_count(3)
+    for code in codes.all():
+        box = code.bounding_box()
+        assert box and box["height"] < 30, f"{code.inner_text()} is broken over lines"
+
+
+def test_at_phone_width_the_copy_button_stands_beside_the_command(open_report: Opener, page: Page):
+    page.set_viewport_size({"width": 400, "height": 800})
+    page = open_report("question")
+
+    command = page.locator("#pending .cmd pre").bounding_box()
+    button = page.locator("#pending .cmd button").bounding_box()
+    assert command and button
+    assert button["x"] >= command["x"] + command["width"]
+
+
+def test_the_failed_visits_checkbox_stands_by_its_label(open_report: Opener):
+    page = open_report("completed", "path")
+
+    box = page.locator("#f-failed").bounding_box()
+    assert box and box["width"] < 30
