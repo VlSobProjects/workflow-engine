@@ -77,7 +77,25 @@ jobs:
           uv run workflow-engine report --work-dir "$WORK_DIR" --session-id "$session" \
             --output "$SITE_DIR/approve-and-copy.html"
 
-      - name: Write the index pages and publish
+      - name: Run approve-and-copy again and answer it with a rejection
+        # The published question offers both answers; each one a visitor can choose is a real run.
+        run: |
+          set +e
+          uv run workflow-engine run --work-dir "$WORK_DIR" \
+            --workflow-file examples/approve-and-copy.json \
+            --input "source_file:Path=LICENSE" --input "target_dir:Path=$RUNNER_TEMP/copy-target" \
+            --json > rejecting.json
+          code=$?
+          set -e
+          test "$code" -eq 2
+          session=$(uv run python -c "import json,sys; print(json.load(open(sys.argv[1]))['session_id'])" rejecting.json)
+          uv run workflow-engine resume --work-dir "$WORK_DIR" --session-id "$session" --json \
+            --answer '{"status": "success", "values": {"reviewer": "demonstration"}, "text": "rejected"}' \
+            > rejected.json
+          uv run workflow-engine report --work-dir "$WORK_DIR" --session-id "$session" \
+            --output "$SITE_DIR/approve-and-copy-rejected.html"
+
+      - name: Write the pages of the site and publish
         env:
           COMMIT: ${{ github.sha }}
           REF: ${{ github.ref_name }}
@@ -85,12 +103,10 @@ jobs:
         run: |
           cat > "$SITE_DIR/demo.json" <<'EOF'
           {"items": [
-            {"href": "folder-inventory-to-csv.html", "title": "folder-inventory-to-csv",
-             "text": "Walks the <code>examples/</code> folder and writes a CSV inventory and a per-folder report: a completed run with its loop folded on the path. Its deliverables as the run exported them: <a href=\"folder-inventory-to-csv/reports/file_scan_table.csv\">file_scan_table.csv</a>, <a href=\"folder-inventory-to-csv/reports/file_scan_report.txt\">file_scan_report.txt</a>."},
-            {"href": "approve-and-copy-paused.html", "title": "approve-and-copy, paused",
-             "text": "The run stopped on its question, before anyone answered: the pending question and the command that continues it."},
-            {"href": "approve-and-copy.html", "title": "approve-and-copy, answered",
-             "text": "The same session after a scripted answer approved the copy: completed."}
+            {"href": "folder-inventory-to-csv.html", "title": "folder-inventory-to-csv"},
+            {"href": "approve-and-copy-paused.html", "title": "approve-and-copy, waiting for its answer"},
+            {"href": "approve-and-copy.html", "title": "approve-and-copy, approved"},
+            {"href": "approve-and-copy-rejected.html", "title": "approve-and-copy, rejected"}
           ]}
           EOF
           uv run python .github/scripts/pages_index.py "$SITE_DIR" "$REPO_URL" "$COMMIT" "$REF"
