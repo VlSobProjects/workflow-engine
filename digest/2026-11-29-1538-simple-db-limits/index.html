@@ -4,41 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Database Capacity Constraints and Configuration Boundaries</title>
-<style>
-:root { --bg: #fbfbfa; --fg: #1d1d1b; --muted: #5f5f5a; --line: #deddd8; --link: #1f5fbf; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #171716; --fg: #ecebe6; --muted: #a3a29c; --line: #34332f; --link: #8ab4f8; }
-}
-body { margin: 0; background: var(--bg); color: var(--fg);
-       font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 48rem; margin: 0 auto; padding: 2.5rem 16px; }
-h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
-h2 { font-size: 1.2rem; margin: 2rem 0 .25rem; }
-p { margin: .5rem 0 1rem; }
-a { color: var(--link); }
-ul { list-style: none; padding: 0; margin: 1rem 0; border-top: 1px solid var(--line); }
-li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
-li a { font-weight: 600; }
-li span { display: block; color: var(--muted); overflow-wrap: anywhere; }
-ul.text { list-style: disc; padding-left: 1.4rem; border-top: 0; }
-ul.text li { padding: .2rem 0; border-bottom: 0; }
-.facts { color: var(--muted); overflow-wrap: anywhere; }
-footer { color: var(--muted); font-size: .9rem; margin-top: 2rem; }
-code { font-size: .9em; }
-</style>
+<link rel="stylesheet" href="../../assets/showcase.css?v=19e3963">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<!-- Icons, used as #i-<name>. Pictures of the tiles, used as #p-<name>; the title of a picture is its label. -->
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-model" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill="currentColor"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></symbol>
+<symbol id="i-human" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" fill="currentColor"/><path d="M4.5 20.5c.6-4.2 3.6-6.5 7.5-6.5s6.9 2.3 7.5 6.5z" fill="currentColor"/></symbol>
+<symbol id="i-record" viewBox="0 0 24 24"><path d="M6 3.5h9l4 4v13H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 11h7M9 14.5h7M9 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-fetch" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-title" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+<symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3.5h9l4 4v13H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v6m0 0l-2.5-2.5M12 16l2.5-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></symbol>
+<symbol id="p-funnel" viewBox="0 0 320 120"><title>Pages go through a filter into one document</title>
+<rect x="14" y="16" width="52" height="38" rx="5" fill="var(--surface)" stroke="var(--code)" stroke-width="2"/><path d="M22 28h36M22 36h36M22 44h22" stroke="var(--code)" stroke-width="3" stroke-linecap="round"/>
+<rect x="14" y="66" width="52" height="38" rx="5" fill="var(--surface)" stroke="var(--code)" stroke-width="2"/><path d="M22 78h36M22 86h36M22 94h22" stroke="var(--code)" stroke-width="3" stroke-linecap="round"/>
+<path d="M70 35C92 35 92 60 112 60M70 85C92 85 92 60 112 60" fill="none" stroke="var(--code)" stroke-width="2"/>
+<path d="M116 34h56l-20 26v24l-16-8V60z" fill="var(--model-soft)" stroke="var(--model)" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M176 60h28" stroke="var(--code)" stroke-width="2"/><path d="M200 55l6 5-6 5" fill="none" stroke="var(--code)" stroke-width="2"/>
+<rect x="212" y="18" width="70" height="88" rx="5" fill="var(--surface)" stroke="var(--fg)" stroke-width="2"/>
+<path d="M222 32h40" stroke="var(--fg)" stroke-width="4" stroke-linecap="round"/><path d="M222 46h50M222 55h50M222 64h34M222 78h50M222 87h50M222 96h28" stroke="var(--model)" stroke-width="3" stroke-linecap="round"/>
+</symbol>
+<symbol id="p-decision" viewBox="0 0 320 120"><title>A run stops at a person and continues after the answer</title>
+<rect x="18" y="44" width="54" height="32" rx="6" fill="var(--surface)" stroke="var(--code)" stroke-width="2.5"/><path d="M76 60h34" stroke="var(--code)" stroke-width="2"/>
+<circle cx="140" cy="60" r="30" fill="var(--human-soft)" stroke="var(--human)" stroke-width="2.5"/><circle cx="140" cy="52" r="8" fill="var(--human)"/><path d="M124 76c2-9 8-13 16-13s14 4 16 13z" fill="var(--human)"/>
+<path d="M172 52C196 40 204 34 226 34" fill="none" stroke="var(--ok)" stroke-width="2.5"/><rect x="230" y="18" width="70" height="32" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="2.5"/><path d="M254 34l7 7 13-14" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M172 68C196 80 204 86 226 86" fill="none" stroke="var(--stop)" stroke-width="2.5" stroke-dasharray="5 4"/><rect x="230" y="70" width="70" height="32" rx="6" fill="var(--stop-soft)" stroke="var(--stop)" stroke-width="2.5"/><path d="M257 78l16 16M273 78l-16 16" stroke="var(--stop)" stroke-width="3" stroke-linecap="round"/>
+</symbol>
+<symbol id="p-table" viewBox="0 0 320 120"><title>A folder tree becomes a table</title>
+<path d="M16 30h26l6 7h34v26H16z" fill="var(--code-soft)" stroke="var(--code-ink)" stroke-width="2" stroke-linejoin="round"/>
+<path d="M32 63v34h24M32 80h24" fill="none" stroke="var(--code)" stroke-width="2"/><rect x="58" y="72" width="34" height="14" rx="3" fill="var(--surface)" stroke="var(--code)" stroke-width="2"/><rect x="58" y="90" width="34" height="14" rx="3" fill="var(--surface)" stroke="var(--code)" stroke-width="2"/>
+<path d="M104 60h56" stroke="var(--code)" stroke-width="2"/><path d="M156 55l6 5-6 5" fill="none" stroke="var(--code)" stroke-width="2"/>
+<rect x="172" y="20" width="130" height="84" rx="5" fill="var(--surface)" stroke="var(--fg)" stroke-width="2"/><path d="M172 38h130" stroke="var(--fg)" stroke-width="2"/><path d="M172 54.5h130M172 71h130M172 87.5h130M212 20v84M258 20v84" stroke="var(--line)" stroke-width="1.5"/>
+</symbol>
+</defs></svg>
+<div class="wrap">
+<header class="top"><a class="name" href="../../"><svg class="mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect class="c" x="2" y="9" width="6" height="6" rx="1.5"/><rect class="m" x="9" y="9" width="6" height="6" rx="1.5"/><rect class="h" x="16" y="9" width="6" height="6" rx="1.5"/></svg>workflow-engine</a><nav><a href="../../#demos">Demonstrations</a><a href="../../#run">Run it yourself</a><a href="https://github.com/VlSobProjects/workflow-engine#readme">README</a><a href="https://github.com/VlSobProjects/workflow-engine/blob/development/docs/motivation.md">Why it exists</a><a href="https://github.com/VlSobProjects/workflow-engine">GitHub</a></nav></header>
 <main>
-<p class="facts"><a href="../">Every digest run</a> · <a href="digest.pdf">PDF</a> · <a href="digest.md">Markdown</a> · <a href="report.html">run report</a></p><p class="facts">Goal: Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded<br><code>simple</code> · 2026-11-29 15:38 UTC · 50 s · local: <code>gemma4:26b-a4b-it-q8_0</code></p>
-<h1>Database Capacity Constraints and Configuration Boundaries</h1>
+<p class="crumb"><a href="../">Every digest run</a></p><div class="head"><div class="tags"><span class="tag m">Whole page</span></div><div class="given"><dl class="kv"><dt>Pages</dt><dd><a href="https://www.postgresql.org/docs/current/limits.html">postgresql.org/docs/current/limits.html</a><br><a href="https://www.sqlite.org/limits.html">sqlite.org/limits.html</a></dd><dt>Goal</dt><dd>Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded</dd><dt>Run</dt><dd>2026-11-29 15:38 UTC. Started by hand. The models ran on the project owner&#x27;s own server.</dd></dl></div><p class="sub">One call per page: the model reads the whole page and summarises it.</p><div class="strip" role="img" aria-label="20 steps: 17 by code, 3 by a model"><i title="Step 1: Puts the page addresses into a queue."></i><i title="Step 2: Starts the digest with no entries."></i><i title="Step 3: Takes the next page from the queue. With the queue empty, the run moves on to the title."></i><i title="Step 4: Downloads the page and keeps it as a file."></i><i title="Step 5: Takes the text out of the page, navigation left out, and keeps it as a file."></i><i title="Step 6: Reads the text of the page back."></i><i title="Step 7: Checks the text fits into one prompt of the model."></i><i class="m" title="Step 8: Asks the model for a heading and a summary of the whole page."></i><i title="Step 9: Code adds the entry and its source line to the digest."></i><i title="Step 10: Takes the next page from the queue. With the queue empty, the run moves on to the title."></i><i title="Step 11: Downloads the page and keeps it as a file."></i><i title="Step 12: Takes the text out of the page, navigation left out, and keeps it as a file."></i><i title="Step 13: Reads the text of the page back."></i><i title="Step 14: Checks the text fits into one prompt of the model."></i><i class="m" title="Step 15: Asks the model for a heading and a summary of the whole page."></i><i title="Step 16: Code adds the entry and its source line to the digest."></i><i title="Step 17: Takes the next page from the queue. With the queue empty, the run moves on to the title."></i><i class="m" title="Step 18: Asks the model for the title of the digest and its opening paragraph."></i><i title="Step 19: Writes the digest as Markdown."></i><i title="Step 20: Lays the digest out as a PDF."></i></div><div class="nums"><div><b>20</b><span>steps</span></div><div><b>3</b><span>model calls</span></div><div><b>49 s</b><span>run time</span></div></div><div class="tl"><div class="time" role="img" aria-label="code 875 ms · model 48 s"><span class="c" style="width:1.8%"></span><span class="m" style="width:98.2%"></span></div>code 875 ms · model 48 s</div><p class="models">model <code>gemma4:26b-a4b-it-q8_0</code></p><div class="links"><a class="btn small" href="digest.pdf">PDF</a><a href="digest.md">Markdown</a><a href="report.html">Every step</a><a href="../">Every digest run</a></div></div><section class="sec"><article class="paper"><h1>Database Capacity Constraints and Configuration Boundaries</h1>
 <p>These entries outline the technical boundaries for PostgreSQL and SQLite. They detail specific maximums for data sizes, object counts, column numbers, and statement lengths. While PostgreSQL maintains several hard-coded limits that may require recompilation to change, SQLite offers greater flexibility, allowing most constraints to be adjusted at run-time through specific configuration parameters and functions.</p>
 <h2>PostgreSQL Hard Limits and Constraints</h2>
 <p>PostgreSQL imposes several hard limits. The database size is unlimited, but the number of databases is capped at 4,294,950,911 and relations per database at 1,431,650,303. A relation&#x27;s size is limited to 32 TB with a default BLCKSZ of 8192 bytes. Rows per table are limited by the number of tuples that can fit on 4,294,967,295 pages. Tables can have up to 1,600 columns, though this is further constrained by the requirement that a tuple must fit on a single page; for instance, 1,600 bigint columns would exceed a heap page. CHECK constraints per table are limited to 32,767. Result sets are limited to 1,664 columns, and field size is 1 GB. Indexes per table are unlimited, subject to the relations per database limit, but can have at most 32 columns. Partition keys are limited to 32. Identifier length is 63 bytes, function arguments are limited to 100, and query parameters are capped at 65,535. Additionally, tables can store a theoretical maximum of 2^32 out-of-line values, though performance may degrade as the 32-bit OID space fills up. Several limits, such as columns per index, partition keys, identifier length, and function arguments, can be increased by recompiling PostgreSQL.</p>
 <p>Source: <a href="https://www.postgresql.org/docs/current/limits.html">https://www.postgresql.org/docs/current/limits.html</a></p>
 <h2>SQLite Constraints and Configuration Parameters</h2>
 <p>SQLite enforces several limits. The maximum length for strings or BLOBs (and consequently rows) is defined by SQLITE_MAX_LENGTH, defaulting to 1 billion bytes. SQLITE_MAX_COLUMN limits columns in tables, indices, views, and various SQL clauses, defaulting to 2000. The maximum SQL statement length is 1,000,000,000 bytes via SQLITE_MAX_SQL_LENGTH. Joins are limited to 64 tables. Expression tree depth defaults to 1000 via SQLITE_MAX_EXPR_DEPTH. Function arguments are limited by SQLITE_MAX_FUNCTION_ARG, defaulting to 1000 since version 3.48.0. Compound SELECT terms are limited to 500 via SQLITE_MAX_COMPOUND_SELECT. LIKE or GLOB patterns are capped at 50,000 bytes. Host parameter numbers are limited by SQLITE_MAX_VARIABLE_NUMBER, defaulting to 32766 in newer versions. Trigger recursion depth defaults to 1000. The number of attached databases defaults to 10, with a maximum of 125. Database file size is constrained by SQLITE_MAX_PAGE_COUNT, defaulting to 4294967294 pages; at a 65536-byte page size, this reaches approximately 281 terabytes. The theoretical maximum number of rows is 2^64, though disk limits make this unreachable. The maximum number of objects in a schema is 10 million via SQLITE_LIMIT_SCHEMA. Most limits can be adjusted at run-time using sqlite3_limit().</p>
-<p>Source: <a href="https://www.sqlite.org/limits.html">https://www.sqlite.org/limits.html</a></p>
-<footer>Indexed 2026-11-29 15:39 UTC from <a href="https://github.com/VlSobProjects/workflow-engine/commit/2ea1b84c24cb807cffe53d62f03c7e41d1a9a910"><code>2ea1b84</code></a> on <code>development</code> · <a href="https://github.com/VlSobProjects/workflow-engine">source</a></footer>
+<p>Source: <a href="https://www.sqlite.org/limits.html">https://www.sqlite.org/limits.html</a></p></article></section>
 </main>
+<footer>Built 2026-11-29 19:46 UTC from <a href="https://github.com/VlSobProjects/workflow-engine/commit/19e39632c6946c627e2e4a4a454cfb99cc30d155"><code>19e3963</code></a> on <code>development</code> · <a href="https://github.com/VlSobProjects/workflow-engine">source</a> · MIT licence</footer>
+</div>
+
+<script src="../../assets/showcase.js?v=19e3963" defer></script>
 </body>
 </html>

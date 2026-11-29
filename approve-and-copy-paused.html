@@ -60,7 +60,6 @@ header.run { background: var(--surface); border-bottom: 1px solid var(--line); }
 header.run .wrap { padding-block: 20px 16px; display: grid; gap: 14px; }
 .title-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: baseline; }
 .title-row h1 { font-size: 24px; letter-spacing: -0.02em; font-family: var(--font-mono); font-weight: 600; }
-.sid { color: var(--muted); font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
 .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .s-completed { color: var(--ok); background: var(--ok-soft); }
@@ -68,8 +67,9 @@ header.run .wrap { padding-block: 20px 16px; display: grid; gap: 14px; }
 .s-paused { color: var(--wait); background: var(--wait-soft); }
 .ending { font-size: 16px; max-width: 75ch; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 28px; }
-.facts div { display: grid; gap: 1px; }
-.facts .v { font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 13px; }
+.facts div { display: grid; gap: 1px; min-width: 0; }
+.facts .v { font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+.ty { font-family: var(--font-mono); text-transform: none; letter-spacing: 0; }
 
 nav.sections { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
 nav.sections .wrap { display: flex; gap: 2px; overflow-x: auto; padding-block: 0; }
@@ -91,9 +91,10 @@ section[role="tabpanel"] .sec-head h2 { display: none; }
 .pending .grid > div { min-width: 0; }
 .tmpl { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tmpl .ref { color: var(--accent); background: var(--accent-soft); border-radius: 3px; padding: 0 2px; }
-.cmd { position: relative; }
-.cmd pre { margin: 0; font-family: var(--font-mono); font-size: 12.5px; background: var(--fg); color: var(--bg); border-radius: var(--r); padding: 10px 70px 10px 12px; overflow-x: auto; white-space: pre; }
-.cmd button { position: absolute; top: 6px; right: 6px; border: 1px solid var(--muted); background: transparent; color: var(--bg); border-radius: 4px; font-size: 11.5px; padding: 2px 8px; cursor: pointer; }
+/* The button stands beside the command, so a long command scrolls without running under it. */
+.cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; background: var(--fg); color: var(--bg); border-radius: var(--r); }
+.cmd pre { margin: 0; font-family: var(--font-mono); font-size: 12.5px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+.cmd button { margin: 6px; border: 1px solid var(--muted); background: transparent; color: var(--bg); border-radius: 4px; font-size: 11.5px; padding: 2px 8px; cursor: pointer; }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -102,6 +103,7 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .tools input, .tools select { font: inherit; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 9px; }
 .tools input { width: 220px; max-width: 100%; }
+.tools .chk input { width: auto; }
 .tools .chk { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); }
 .btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 5px 10px; cursor: pointer; }
 .btn:hover { border-color: var(--muted); }
@@ -127,6 +129,7 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .to { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
 .to.fail { color: var(--bad); font-weight: 600; }
 .to.end { color: var(--ok); font-weight: 600; }
+.to.declared { color: var(--muted); }
 .w { font-size: 12px; color: var(--muted); }
 .w a { font-family: var(--font-mono); }
 .err { color: var(--bad); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
@@ -197,6 +200,8 @@ table.tr { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .legend b.fa { border-color: var(--bad); background: var(--bad-soft); }
 .legend b.ub { border: 1.5px dashed var(--bad); }
 .legend b.pe { border-color: var(--wait); background: var(--wait-soft); }
+.legend em { font: 11px var(--font-mono); border-radius: 999px; padding: 1px 7px; margin-right: 5px; white-space: nowrap; color: var(--muted); background: var(--sunken); outline: 1px dashed var(--muted); outline-offset: -1px; }
+.legend em.taken { color: var(--bad); background: var(--bad-soft); outline: 1.5px solid var(--bad); font-weight: 600; }
 .gn { cursor: pointer; outline: none; }
 .gn rect.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.2; }
 .gn.unvisited { opacity: .6; }
@@ -213,8 +218,9 @@ table.tr { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .gn .start { fill: var(--accent); }
 .term rect { fill: var(--sunken); }
 .term text { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
-.term.fail rect { fill: var(--bad-soft); }
-.term.fail text { fill: var(--bad); }
+.term.fail rect { stroke: var(--muted); stroke-dasharray: 4 3; }
+.term.fail.taken rect { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: none; }
+.term.fail.taken text { fill: var(--bad); font-weight: 600; }
 .term.end rect { fill: var(--ok-soft); }
 .term.end text { fill: var(--ok); }
 .ge { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 4 3; }
@@ -258,6 +264,15 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
   .pass-body { padding-left: 10px; }
   .graph .row { grid-template-columns: minmax(110px, 1fr) 40px; }
   .graph .tgts { grid-column: 1 / -1; padding-left: 12px; }
+  /* The transitions of a node stack: origin and count, then the guard, then the target. */
+  table.tr, .tr tbody { display: block; }
+  .tr thead { display: none; }
+  .tr tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+  .tr td { border-top: 0; padding: 0; }
+  .tr td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .tr td:nth-child(3) { grid-row: 3; grid-column: 1 / -1; }
+  .tr td.n { grid-row: 1; grid-column: 2; }
+  .tr td.n:not(:empty)::before { content: "taken "; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print {
@@ -277,7 +292,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
 <noscript><div class="wrap" style="padding-block:24px">This report is drawn by a script embedded in the file. Open it with JavaScript enabled; the facts are in the data block of the file.</div></noscript>
 <div id="app"></div>
 <dialog class="node-dlg" id="node-dlg" aria-label="Node"></dialog>
-<script type="application/json" id="report-data">{"schema_version":"1","generated_at":"2026-11-29T15:30:27.342312+00:00","options":{"values":true,"value_cut":160,"home_replaced":true},"session":{"id":"52b39c37-58d2-46dc-8ef3-1964bf1a0553","flow_id":"approve-and-copy","status":"paused","started_at":"2026-11-29T15:30:27.172751+00:00","last_event_at":"2026-11-29T15:30:27.177142+00:00","nodes_visited":1,"max_nodes_visited":0,"ending":{"status":"paused","event":"workflow_paused_interactive","node_id":"ASK_APPROVAL"}},"definition":{"flow_id":"approve-and-copy","start_node_id":"READ_SIZE","inputs":[{"name":"source_file","type":"pathlib._local.Path","required":true,"description":"File whose copy has to be approved"},{"name":"target_dir","type":"pathlib._local.Path","required":true,"description":"Existing folder the file is copied into"}],"deliverables":[],"nodes":[{"id":"READ_SIZE","action_type":"function","written":{"id":"READ_SIZE","action_type":"function","action_parameters":{"function_name":"file_size_human","function_parameters":{"file_path":"param.source_file"}},"save_as":"source_size","transitions":[{"next":"ASK_APPROVAL"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"ASK_APPROVAL"}],"build_error":null},{"id":"ASK_APPROVAL","action_type":"ask","written":{"id":"ASK_APPROVAL","action_type":"ask","action_parameters":{"title":"Approve the copy","description":"Waiting for a decision on the copy","instruction":"Decide whether '${param.source_file}' (${param.source_size}) may be copied. Answer 'approved' or 'rejected' as the answer text, and name the decision maker in 'reviewer'.","goal":"Nothing is copied before someone approves it.","options":["approved","rejected"],"answer":[{"name":"reviewer","required":true,"description":"Who made the decision"}],"errors":{"source_unreadable":"The file cannot be read, so no decision can be made."}},"save_as":null,"transitions":[{"next":"COPY","validator":{"equals":"approved"}},{"next":"REPORT_REJECTION","validator":{"equals":"rejected"}},{"errors":["source_unreadable","answer_failed"],"fail":"approval_failed"},{"next":"ASK_APPROVAL"}],"validators":null,"max_attempts":2,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:approved","attempts":false,"kind":"node","target":"COPY"},{"origin":"transitions[1]","guard":"equals:rejected","attempts":false,"kind":"node","target":"REPORT_REJECTION"},{"origin":"transitions[2]","guard":"errors:source_unreadable,answer_failed","attempts":false,"kind":"fail","target":"approval_failed"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"node","target":"ASK_APPROVAL"}],"build_error":null},{"id":"COPY","action_type":"function","written":{"id":"COPY","action_type":"function","action_parameters":{"function_name":"copy_file_to_folder","function_parameters":{"path_source":"param.source_file","path_target_folder":"param.target_dir"}},"save_as":"copied_file","transitions":[{"errors":["copy_failed","target_folder_not_found"],"fail":"copy_failed"},{"next":"REPORT_COPY"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"errors:copy_failed,target_folder_not_found","attempts":false,"kind":"fail","target":"copy_failed"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"REPORT_COPY"}],"build_error":null},{"id":"REPORT_COPY","action_type":"stop","written":{"id":"REPORT_COPY","action_type":"stop","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.copied_file"}},"save_as":null,"transitions":null,"validators":null,"max_attempts":3,"max_visits":null},"effective":[],"build_error":null},{"id":"REPORT_REJECTION","action_type":"stop","written":{"id":"REPORT_REJECTION","action_type":"stop","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.reviewer"}},"save_as":null,"transitions":null,"validators":null,"max_attempts":3,"max_visits":null},"effective":[],"build_error":null}]},"path":[{"record_id":"a6e489bb107e4ca49aac1607af75fab2","timestamp":"2026-11-29T15:30:27.176843+00:00","node_id":"READ_SIZE","visit":1,"attempt":1,"action":"function","function":"file_size_human","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"ASK_APPROVAL"},"writes":[{"name":"source_size","codec":"builtins.str","mode":"SAVE_AS"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"}],"parameters":[{"name":"source_file","codec":"pathlib._local.Path","source_node":"READ_SIZE","is_input":true,"value":"LICENSE","cut":false,"length":7},{"name":"source_size","codec":"builtins.str","source_node":"READ_SIZE","is_input":false,"value":"1.05 KB","cut":false,"length":7},{"name":"target_dir","codec":"pathlib._local.Path","source_node":"READ_SIZE","is_input":true,"value":"~/work/_temp/copy-target","cut":false,"length":24}],"artifacts":[],"journal":[{"timestamp":"2026-11-29T15:30:27.172751+00:00","code":"session_created","actor":"operator","event_id":"3973ceab55574773b9f8bfe0ff0aeb79","details":{"flow_id":"approve-and-copy","node_id":"READ_SIZE","session_id":"52b39c37-58d2-46dc-8ef3-1964bf1a0553"}},{"timestamp":"2026-11-29T15:30:27.173945+00:00","code":"inputs_set","actor":"operator","event_id":"674f5ebdc5de4a11b0986bc8f4d807f0","details":{"codecs":{"source_file":"pathlib._local.Path","target_dir":"pathlib._local.Path"},"names":["source_file","target_dir"]}},{"timestamp":"2026-11-29T15:30:27.174963+00:00","code":"workflow_started","actor":"operator","event_id":"f2540ab4770b47569add7b51ca0a64b5","details":{"node_id":"READ_SIZE","session_id":"52b39c37-58d2-46dc-8ef3-1964bf1a0553"}},{"timestamp":"2026-11-29T15:30:27.177142+00:00","code":"workflow_paused_interactive","actor":"engine","event_id":"daa1da3d86514207a13e36e318ab39a4","details":{"answer":["reviewer"],"node_id":"ASK_APPROVAL"}}],"pending":{"kind":"question","node_id":"ASK_APPROVAL","presentation":{"title":"Approve the copy","description":"Waiting for a decision on the copy","instruction":"Decide whether '${param.source_file}' (${param.source_size}) may be copied. Answer 'approved' or 'rejected' as the answer text, and name the decision maker in 'reviewer'.","goal":"Nothing is copied before someone approves it."},"lists":{"options":["approved","rejected"]},"presented":{"fields":{"title":"Approve the copy","description":"Waiting for a decision on the copy","instruction":"Decide whether 'LICENSE' (1.05 KB) may be copied. Answer 'approved' or 'rejected' as the answer text, and name the decision maker in 'reviewer'.","goal":"Nothing is copied before someone approves it."},"lists":{"options":["approved","rejected"]}},"presented_error":null,"answer":[{"name":"reviewer","required":true,"description":"Who made the decision"}],"errors":{"source_unreadable":"The file cannot be read, so no decision can be made."},"generic_error_code":"answer_failed","resume":"workflow-engine resume --session-id 52b39c37-58d2-46dc-8ef3-1964bf1a0553 --answer '{\"status\": \"success\", \"text\": \"\u003canswer text>\", \"values\": {\"reviewer\": \"\u003cvalue>\"}}'"}}</script>
+<script type="application/json" id="report-data">{"schema_version":"1","generated_at":"2026-11-29T19:46:43.030419+00:00","options":{"values":true,"value_cut":160,"home_replaced":true},"session":{"id":"5c2c59e2-5666-4aad-8ab3-91fbcc2394ec","flow_id":"approve-and-copy","status":"paused","started_at":"2026-11-29T19:46:42.858387+00:00","last_event_at":"2026-11-29T19:46:42.862804+00:00","nodes_visited":1,"max_nodes_visited":0,"ending":{"status":"paused","event":"workflow_paused_interactive","node_id":"ASK_APPROVAL"}},"definition":{"flow_id":"approve-and-copy","start_node_id":"READ_SIZE","inputs":[{"name":"source_file","type":"pathlib._local.Path","required":true,"description":"File whose copy has to be approved"},{"name":"target_dir","type":"pathlib._local.Path","required":true,"description":"Existing folder the file is copied into"}],"deliverables":[],"nodes":[{"id":"READ_SIZE","action_type":"function","written":{"id":"READ_SIZE","action_type":"function","action_parameters":{"function_name":"file_size_human","function_parameters":{"file_path":"param.source_file"}},"save_as":"source_size","transitions":[{"next":"ASK_APPROVAL"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"ASK_APPROVAL"}],"build_error":null},{"id":"ASK_APPROVAL","action_type":"ask","written":{"id":"ASK_APPROVAL","action_type":"ask","action_parameters":{"title":"Approve the copy","description":"Waiting for a decision on the copy","instruction":"Decide whether '${param.source_file}' (${param.source_size}) may be copied. Answer 'approved' or 'rejected' as the answer text, and name the decision maker in 'reviewer'.","goal":"Nothing is copied before someone approves it.","options":["approved","rejected"],"answer":[{"name":"reviewer","required":true,"description":"Who made the decision"}],"errors":{"source_unreadable":"The file cannot be read, so no decision can be made."}},"save_as":null,"transitions":[{"next":"COPY","validator":{"equals":"approved"}},{"next":"REPORT_REJECTION","validator":{"equals":"rejected"}},{"errors":["source_unreadable","answer_failed"],"fail":"approval_failed"},{"next":"ASK_APPROVAL"}],"validators":null,"max_attempts":2,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:approved","attempts":false,"kind":"node","target":"COPY"},{"origin":"transitions[1]","guard":"equals:rejected","attempts":false,"kind":"node","target":"REPORT_REJECTION"},{"origin":"transitions[2]","guard":"errors:source_unreadable,answer_failed","attempts":false,"kind":"fail","target":"approval_failed"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"node","target":"ASK_APPROVAL"}],"build_error":null},{"id":"COPY","action_type":"function","written":{"id":"COPY","action_type":"function","action_parameters":{"function_name":"copy_file_to_folder","function_parameters":{"path_source":"param.source_file","path_target_folder":"param.target_dir"}},"save_as":"copied_file","transitions":[{"errors":["copy_failed","target_folder_not_found"],"fail":"copy_failed"},{"next":"REPORT_COPY"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"errors:copy_failed,target_folder_not_found","attempts":false,"kind":"fail","target":"copy_failed"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"REPORT_COPY"}],"build_error":null},{"id":"REPORT_COPY","action_type":"stop","written":{"id":"REPORT_COPY","action_type":"stop","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.copied_file"}},"save_as":null,"transitions":null,"validators":null,"max_attempts":3,"max_visits":null},"effective":[],"build_error":null},{"id":"REPORT_REJECTION","action_type":"stop","written":{"id":"REPORT_REJECTION","action_type":"stop","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.reviewer"}},"save_as":null,"transitions":null,"validators":null,"max_attempts":3,"max_visits":null},"effective":[],"build_error":null}]},"path":[{"record_id":"70e0a99f9a804da8a9e12ef6e87e9fe9","timestamp":"2026-11-29T19:46:42.862550+00:00","node_id":"READ_SIZE","visit":1,"attempt":1,"action":"function","function":"file_size_human","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"ASK_APPROVAL"},"writes":[{"name":"source_size","codec":"builtins.str","mode":"SAVE_AS"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"}],"parameters":[{"name":"source_file","codec":"pathlib._local.Path","source_node":"READ_SIZE","is_input":true,"value":"LICENSE","cut":false,"length":7},{"name":"source_size","codec":"builtins.str","source_node":"READ_SIZE","is_input":false,"value":"1.05 KB","cut":false,"length":7},{"name":"target_dir","codec":"pathlib._local.Path","source_node":"READ_SIZE","is_input":true,"value":"~/work/_temp/copy-target","cut":false,"length":24}],"artifacts":[],"journal":[{"timestamp":"2026-11-29T19:46:42.858387+00:00","code":"session_created","actor":"operator","event_id":"e58e8771b3794e08b8451daf4761f2b9","details":{"flow_id":"approve-and-copy","node_id":"READ_SIZE","session_id":"5c2c59e2-5666-4aad-8ab3-91fbcc2394ec"}},{"timestamp":"2026-11-29T19:46:42.859736+00:00","code":"inputs_set","actor":"operator","event_id":"3df1c8373db149069bb8f46c1143a5e0","details":{"codecs":{"source_file":"pathlib._local.Path","target_dir":"pathlib._local.Path"},"names":["source_file","target_dir"]}},{"timestamp":"2026-11-29T19:46:42.860740+00:00","code":"workflow_started","actor":"operator","event_id":"7809553abf3948d68c2b9b81a3ad3a0e","details":{"node_id":"READ_SIZE","session_id":"5c2c59e2-5666-4aad-8ab3-91fbcc2394ec"}},{"timestamp":"2026-11-29T19:46:42.862804+00:00","code":"workflow_paused_interactive","actor":"engine","event_id":"d1190dfa7479462b91272fab629dd45b","details":{"answer":["reviewer"],"node_id":"ASK_APPROVAL"}}],"pending":{"kind":"question","node_id":"ASK_APPROVAL","presentation":{"title":"Approve the copy","description":"Waiting for a decision on the copy","instruction":"Decide whether '${param.source_file}' (${param.source_size}) may be copied. Answer 'approved' or 'rejected' as the answer text, and name the decision maker in 'reviewer'.","goal":"Nothing is copied before someone approves it."},"lists":{"options":["approved","rejected"]},"presented":{"fields":{"title":"Approve the copy","description":"Waiting for a decision on the copy","instruction":"Decide whether 'LICENSE' (1.05 KB) may be copied. Answer 'approved' or 'rejected' as the answer text, and name the decision maker in 'reviewer'.","goal":"Nothing is copied before someone approves it."},"lists":{"options":["approved","rejected"]}},"presented_error":null,"answer":[{"name":"reviewer","required":true,"description":"Who made the decision"}],"errors":{"source_unreadable":"The file cannot be read, so no decision can be made."},"generic_error_code":"answer_failed","resume":"workflow-engine resume --session-id 5c2c59e2-5666-4aad-8ab3-91fbcc2394ec --answer '{\"status\": \"success\", \"text\": \"\u003canswer text>\", \"values\": {\"reviewer\": \"\u003cvalue>\"}}'"}}</script>
 <script>
 (() => {
   "use strict";
@@ -292,9 +307,26 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
   const nodeA = (id) => `node-${slug(id)}`;
   const visitA = (r) => `visit-${slug(r.node_id)}-${r.visit}` + (r.attempt > 1 ? `-a${r.attempt}` : "");
   const paramA = (n) => `param-${slug(n)}`;
+  const artifactA = (n) => `artifact-${slug(n)}`;
   const time = (ts) => ts ? ts.slice(11, 23) : "";
   const ms = (a, b) => Math.round(new Date(b) - new Date(a));
-  const shortCodec = (c) => c.replace(/^builtins\./, "").replace(/^pathlib\._local\./, "pathlib.");
+  // Presentation only: a type reads by its last component, `pathlib._local.Path` as `Path`; the
+  // full name stays in the tooltip for a reader who debugs.
+  const shortType = (c) => String(c).replace(/[A-Za-z_]\w*\./g, "");
+  const typeHtml = (c) => `<span class="ty" title="${esc(c)}">${esc(shortType(c))}</span>`;
+  function duration(t) {
+    if (t < 1000) return `${t} ms`;
+    if (t < 60000) return `${(t / 1000).toFixed(1)} s`;
+    const s = Math.round(t / 1000), h = Math.floor(s / 3600), min = Math.floor((s % 3600) / 60);
+    return h ? `${h} h ${min} min` : `${min} min ${s % 60} s`;
+  }
+  const NOT_TAKEN = "declared error route, not taken in this run";
+  // Visits per effective transition, keyed by node and origin.
+  function takenCounts(m) {
+    const taken = new Map();
+    m.path.forEach((r) => { const k = r.node_id + "|" + r.taken_origin; taken.set(k, (taken.get(k) || 0) + 1); });
+    return taken;
+  }
 
   function endingText(m) {
     const e = m.session.ending, n = m.session.nodes_visited;
@@ -312,10 +344,11 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
   function guardChip(g) {
     return `<span class="g ${g.passed ? "pass" : "fail"}" title="${esc(g.name)} ${g.passed ? "held" : "did not hold"}">${esc(g.name)}</span>`;
   }
-  function targetHtml(t) {
+  function targetHtml(t, taken) {
     if (t.kind === "node") return `<span class="to">→ <a href="#${nodeA(t.target)}">${esc(t.target)}</a></span>`;
     if (t.kind === "end") return `<span class="to end">■ end</span>`;
-    if (t.kind === "fail") return `<span class="to fail">✕ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
+    if (t.kind === "fail" && taken) return `<span class="to fail" title="failed in this run">✕ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
+    if (t.kind === "fail") return `<span class="to declared" title="${NOT_TAKEN}">○ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
     return `<span class="to">${esc(t.kind)}</span>`;
   }
   function visitRow(r, i) {
@@ -329,7 +362,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
         <span class="fn">${esc(r.function ? `${r.action}:${r.function}` : r.action)}</span>
         ${r.error_code ? `<span class="err">${esc(r.error_code)}</span>` : ""}
         ${(r.guards || []).map(guardChip).join("")}
-        ${targetHtml(r.transition)}
+        ${targetHtml(r.transition, true)}
         ${r.taken_origin ? `<span class="hint">${esc(r.taken_origin)}</span>` : ""}
         ${writes ? `<span class="w">writes ${writes}</span>` : ""}
         ${arts ? `<span class="w">artifact ${arts}</span>` : ""}
@@ -451,7 +484,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
         <div><span class="label">As built · effective transitions in order</span>
           ${n.build_error ? `<div class="build-err">The node does not build with the components loaded when this report was written: ${esc(n.build_error)}. ${n.effective.length ? "Its transitions are built without the action." : "Its transitions could not be built either; the view as written is all there is."}</div>` : ""}
           ${n.effective.length ? `<table class="tr"><thead><tr><th>Origin</th><th>Guard</th><th>Target</th><th title="visits that took it">Taken</th></tr></thead><tbody>
-          ${n.effective.map((t) => `<tr><td>${esc(t.origin)}</td><td>${guardCell(t.guard)}${t.attempts ? ' <span class="hint">attempts</span>' : ""}</td><td>${targetHtml(t)}</td><td class="n">${counts.get(t.origin) || ""}</td></tr>`).join("")}
+          ${n.effective.map((t) => `<tr><td>${esc(t.origin)}</td><td>${guardCell(t.guard)}${t.attempts ? ' <span class="hint">attempts</span>' : ""}</td><td>${targetHtml(t, counts.get(t.origin))}</td><td class="n">${counts.get(t.origin) || ""}</td></tr>`).join("")}
           </tbody></table>` : `<p class="hint" style="margin:0">No transitions: a <code>${esc(n.action_type)}</code> node ends the workflow itself.</p>`}</div>
       </div>
       ${vs.length ? `<div class="visits-of"><span class="label" style="margin-right:4px">Visits</span>${vs.map((r) => `<a class="${r.status === "failed" ? "f" : ""}" href="#${visitA(r)}" title="${esc(r.status)}">${r.visit}${r.attempt > 1 ? "." + r.attempt : ""}</a>`).join("")}</div>` : ""}
@@ -459,12 +492,12 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
   }
 
   function graphList(m) {
-    const visits = visitsByNode(m);
+    const visits = visitsByNode(m), taken = takenCounts(m);
     return `<div class="graph" aria-label="The graph as a list">${m.definition.nodes.map((n) => {
       const c = (visits.get(n.id) || []).length;
       return `<div class="row ${c ? "" : "unvisited"}"><span>${n.id === m.definition.start_node_id ? '<span class="start" title="start node">▶ </span>' : ""}<a class="node" href="#${nodeA(n.id)}">${esc(n.id)}</a>${n.build_error ? ' <span class="err" title="does not build now">✕ build</span>' : ""}</span>
         <span class="cnt" title="visits">${c ? c + "×" : "—"}</span>
-        <span class="tgts">${n.effective.map((t) => `<span>${t.guard ? `<span class="hint">${esc(guardShort(t.guard))}</span> ` : ""}${targetHtml(t)}</span>`).join("")}</span></div>`;
+        <span class="tgts">${n.effective.map((t) => `<span>${t.guard ? `<span class="hint">${esc(guardShort(t.guard))}</span> ` : ""}${targetHtml(t, taken.get(n.id + "|" + t.origin))}</span>`).join("")}</span></div>`;
     }).join("")}</div>`;
   }
 
@@ -472,9 +505,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
   // depth-first stack) run in lanes on the right; end and fail targets are small terminals.
   function diagramSvg(m) {
     const nodes = m.definition.nodes, byId = new Map(nodes.map((n) => [n.id, n]));
-    const visits = visitsByNode(m);
-    const taken = new Map();
-    m.path.forEach((r) => { const k = r.node_id + "|" + r.taken_origin; taken.set(k, (taken.get(k) || 0) + 1); });
+    const visits = visitsByNode(m), taken = takenCounts(m);
     const terms = new Map(), edges = [];
     nodes.forEach((n) => n.effective.forEach((t) => {
       let to = t.target;
@@ -503,7 +534,9 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
       if (!rank.has(u)) rank.set(u, 0);
       for (const e of out.get(u) || []) if (!e.back && !e.self) rank.set(e.to, Math.max(rank.get(e.to) ?? 0, rank.get(u) + 1));
     });
-    const NW = 196, NH = 50, TH = 26, GX = 30, GY = 66, PAD = 14;
+    // A node box holds three lines: the id, then the action and the function on a line of its own, set
+    // below the middle of the box, where an arrow into a loop passes behind a node not visited.
+    const NW = 196, NH = 64, TH = 26, GX = 30, GY = 66, PAD = 14;
     const size = (id) => terms.has(id) ? { w: Math.max(64, 18 + 6.6 * (terms.get(id).kind === "end" ? 3 : (terms.get(id).code || "own code").length + 2)), h: TH } : { w: NW, h: NH };
     const rows = [];
     rank.forEach((r, id) => { (rows[r] = rows[r] || []).push(id); });
@@ -552,7 +585,10 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
     const nodeSvg = [...pos].map(([id, p]) => {
       if (terms.has(id)) {
         const t = terms.get(id);
-        return `<g class="term ${t.kind}"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.h / 2}"/><text x="${p.cx}" y="${p.cy + 4}" text-anchor="middle">${t.kind === "end" ? "■ end" : "✕ " + esc(t.code || "own code")}</text></g>`;
+        const failed = t.kind === "fail" && edges.some((e) => e.to === id && e.count);
+        const mark = t.kind === "end" ? "■ end" : (failed ? "✕ " : "○ ") + esc(t.code || "own code");
+        const tip = t.kind === "end" ? "" : `<title>${failed ? "failed in this run" : NOT_TAKEN}</title>`;
+        return `<g class="term ${t.kind}${failed ? " taken" : ""}">${tip}<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.h / 2}"/><text x="${p.cx}" y="${p.cy + 4}" text-anchor="middle">${mark}</text></g>`;
       }
       const n = byId.get(id), vs = visits.get(id) || [];
       const failed = vs.some((r) => r.status === "failed"), pend = m.pending && m.pending.node_id === id;
@@ -563,9 +599,10 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
         <rect class="box" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="7"/>
         ${id === m.definition.start_node_id ? `<path class="start" d="M${p.x - 11} ${p.cy - 6} L${p.x - 3} ${p.cy} L${p.x - 11} ${p.cy + 6} Z"/>` : ""}
         <text class="id" x="${p.x + 10}" y="${p.y + 20}">${esc(id.length > 19 ? id.slice(0, 18) + "…" : id)}</text>
-        <text class="sub" x="${p.x + 10}" y="${p.y + 37}">${esc(sub.length > 27 ? sub.slice(0, 26) + "…" : sub)}</text>
+        <text class="sub" x="${p.x + 10}" y="${p.y + 43}">${esc(n.action_type)}</text>
+        ${fn ? `<text class="sub fn" x="${p.x + 10}" y="${p.y + 56}">${esc(fn.length > 27 ? fn.slice(0, 26) + "…" : fn)}</text>` : ""}
         <text class="cnt" x="${p.x + p.w - 9}" y="${p.y + 20}" text-anchor="end">${vs.length ? vs.length + "×" : "—"}</text>
-        ${pend ? `<text class="flag" x="${p.x + p.w - 9}" y="${p.y + 37}" text-anchor="end">${m.pending.kind === "question" ? "waits" : "next"}</text>` : ""}</a>`;
+        ${pend ? `<text class="flag" x="${p.x + p.w - 9}" y="${p.y + 43}" text-anchor="end">${m.pending.kind === "question" ? "waits" : "next"}</text>` : ""}</a>`;
     }).join("");
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" style="min-width:${Math.min(W, 560)}px" role="img" aria-label="Graph of ${esc(m.definition.flow_id)}">
       <defs><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -577,8 +614,9 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
     const seg = `<div class="tools"><span class="viewseg" role="group" aria-label="Graph view">
       <button data-view="diagram" aria-pressed="${state.view === "diagram"}">Diagram</button><button data-view="list" aria-pressed="${state.view === "list"}">List</button></span>
       <span class="hint">Click a node to open it</span></div>`;
-    const legend = `<div class="legend"><span><i></i>taken in this run, ×count</span><span><i class="never"></i>never taken</span><span><b></b>visited</span><span><b class="un"></b>not visited</span><span><b class="fa"></b>failed</span>${m.definition.nodes.some((n) => n.build_error) ? '<span><b class="ub"></b>does not build now</span>' : ""}${m.pending ? '<span><b class="pe"></b>where the run stands</span>' : ""}</div>`;
-    const body = state.view === "diagram" ? `<div class="diagram">${diagramSvg(m)}</div>${legend}` : graphList(m);
+    const routes = '<span><em class="taken">✕ code</em>failed in this run under this code</span><span><em>○ code</em>error route declared, not taken in this run</span>';
+    const legend = `<div class="legend"><span><i></i>taken in this run, ×count</span><span><i class="never"></i>never taken</span><span><b></b>visited</span><span><b class="un"></b>not visited</span><span><b class="fa"></b>node failed in this run</span>${routes}${m.definition.nodes.some((n) => n.build_error) ? '<span><b class="ub"></b>does not build now</span>' : ""}${m.pending ? '<span><b class="pe"></b>where the run stands</span>' : ""}</div>`;
+    const body = state.view === "diagram" ? `<div class="diagram">${diagramSvg(m)}</div>${legend}` : `${graphList(m)}<div class="legend">${routes}</div>`;
     return `${seg}${body}<div class="print-only">${m.definition.nodes.map((n) => nodeCard(m, n, false)).join("")}</div>`;
   }
 
@@ -603,7 +641,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
     if (!m.parameters.length) return `<p class="hint">The session holds no parameter.</p>`;
     const sid = m.session.id;
     return `<div class="tbl"><table><thead><tr><th>Name</th><th>Codec</th><th>Written by</th><th>Value</th></tr></thead><tbody>
-      ${m.parameters.map((p) => `<tr id="${paramA(p.name)}"><td class="mono">${esc(p.name)}</td><td class="mono" title="${esc(p.codec)}">${esc(shortCodec(p.codec))}</td>
+      ${m.parameters.map((p) => `<tr id="${paramA(p.name)}"><td class="mono">${esc(p.name)}</td><td class="mono">${typeHtml(p.codec)}</td>
         <td>${p.is_input ? '<span class="tag">input</span>' : `<a class="mono" href="#${nodeA(p.source_node)}">${esc(p.source_node)}</a>`}</td>
         <td>${p.value === null ? '<span class="hint">not included in this report</span>' : `<div class="val">${esc(p.value)}${p.cut ? "…" : ""}</div>`}${p.cut ? `<span class="cutmark">Cut at ${m.options.value_cut} of ${p.length} characters. Read it whole with <code>workflow-engine show-parameter --session-id ${esc(sid)} --name ${esc(p.name)}</code></span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`;
@@ -611,7 +649,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
   function artifactsHtml(m) {
     if (!m.artifacts.length) return `<p class="hint">The session registered no artifact${m.definition.deliverables.length ? `; it declares ${m.definition.deliverables.map((d) => `<code>${esc(d)}</code>`).join(", ")} as deliverables` : ""}.</p>`;
     return `<div class="tbl"><table><thead><tr><th>Name</th><th>Path in the session</th><th>Description</th></tr></thead><tbody>
-      ${m.artifacts.map((a) => `<tr><td class="mono">${esc(a.name)} ${a.deliverable ? '<span class="tag">deliverable</span>' : ""}</td><td class="mono">artifacts/${esc(a.path)}</td><td>${esc(a.description)}</td></tr>`).join("")}
+      ${m.artifacts.map((a) => `<tr id="${artifactA(a.name)}"><td class="mono">${esc(a.name)} ${a.deliverable ? '<span class="tag">deliverable</span>' : ""}</td><td class="mono">artifacts/${esc(a.path)}</td><td>${esc(a.description)}</td></tr>`).join("")}
       </tbody></table></div>`;
   }
   function journalHtml(m) {
@@ -627,7 +665,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
       if (!p) return "not bound";
       return p.value === null ? "value not included" : p.value + (p.cut ? "…" : "");
     };
-    return `<div class="facts">${ins.map((i) => `<div><span class="label">input ${esc(i.name)}${i.type ? ` · ${esc(i.type)}` : ""}</span><span class="v"><a href="#${paramA(i.name)}">${esc(val(i.name))}</a></span></div>`).join("")}</div>`;
+    return `<div class="facts">${ins.map((i) => `<div><span class="label">input ${esc(i.name)}${i.type ? ` · ${typeHtml(i.type)}` : ""}</span><span class="v"><a href="#${paramA(i.name)}">${esc(val(i.name))}</a></span></div>`).join("")}</div>`;
   }
 
   function unbuiltHtml(m) {
@@ -667,7 +705,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
           <p class="hint" style="margin:6px 0 0">${note}</p></div>
         <div style="display:grid;gap:10px;align-content:start">
           ${Object.entries(lists).map(([k, items]) => `<div><span class="label">${esc(k)}</span><div class="mix" style="margin-top:3px">${items.map((o) => `<code class="g">${text(o)}</code>`).join("")}</div></div>`).join("")}
-          <div><span class="label">Answer fields</span><dl class="kv">${p.answer.map((a) => `<dt><code>${esc(a.name)}</code>${a.required ? " *" : ""}</dt><dd>${esc(a.description || "")}${a.type ? ` <span class="tag">${esc(a.type)}</span>` : ""}</dd>`).join("")}</dl></div>
+          <div><span class="label">Answer fields</span><dl class="kv">${p.answer.map((a) => `<dt><code>${esc(a.name)}</code>${a.required ? " *" : ""}</dt><dd>${esc(a.description || "")}${a.type ? ` <span class="tag">${typeHtml(a.type)}</span>` : ""}</dd>`).join("")}</dl></div>
           <div><span class="label">Error catalogue</span><dl class="kv">${Object.entries(p.errors).map(([k, v]) => `<dt><code class="err">${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}<dt><code class="err">${esc(p.generic_error_code)}</code></dt><dd class="hint">any other failure of the answer</dd></dl></div>
         </div></div>
       <div><span class="label">Continue the session</span>${copy}</div></section>`;
@@ -679,6 +717,7 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
     if (TABS.includes(id)) return id;
     if (id.startsWith("visit-")) return "path";
     if (id.startsWith("param-")) return "parameters";
+    if (id.startsWith("artifact-")) return "artifacts";
     return null;
   }
 
@@ -687,16 +726,20 @@ footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px;
     const s = m.session;
     document.title = `${s.flow_id} · ${s.status}`;
     const nodeIds = [...new Set(m.path.map((r) => r.node_id))];
+    // A deliverable the run registered links to its row under Artifacts; the model names no file to link.
+    const registered = new Set(m.artifacts.map((a) => a.name));
+    const deliverable = (d) => registered.has(d) ? `<a href="#${artifactA(d)}">${esc(d)}</a>` : `<span title="declared, not registered by this run">${esc(d)}</span>`;
     app.innerHTML = `
       <header class="run"><div class="wrap">
-        <div class="title-row"><h1>${esc(s.flow_id)}</h1><span class="pill s-${esc(s.status)}">${esc(s.status)}</span><span class="sid">session ${esc(s.id)}</span></div>
+        <div class="title-row"><h1>${esc(s.flow_id)}</h1><span class="pill s-${esc(s.status)}">${esc(s.status)}</span></div>
         <div class="ending">${endingText(m)}</div>
         <div class="facts">
           <div><span class="label">Started</span><span class="v">${esc(s.started_at.slice(0, 19).replace("T", " "))} UTC</span></div>
-          <div><span class="label">Last event</span><span class="v">+${ms(s.started_at, s.last_event_at)} ms</span></div>
+          <div title="From the first event of the session to its last, any wait at a pause included"><span class="label">Duration</span><span class="v">${duration(ms(s.started_at, s.last_event_at))}</span></div>
           <div><span class="label">Node visits</span><span class="v">${s.nodes_visited}${s.max_nodes_visited ? ` of ${s.max_nodes_visited}` : ""}</span></div>
           <div><span class="label">Nodes</span><span class="v">${nodeIds.length} of ${m.definition.nodes.length} visited</span></div>
-          <div><span class="label">Deliverables</span><span class="v">${m.definition.deliverables.length ? m.definition.deliverables.map((d) => esc(d)).join(", ") : "none declared"}</span></div>
+          <div><span class="label">Deliverables</span><span class="v">${m.definition.deliverables.length ? m.definition.deliverables.map(deliverable).join(", ") : "none declared"}</span></div>
+          <div><span class="label">Session</span><span class="v sid">${esc(s.id)}</span></div>
         </div>
         ${inputsHtml(m)}
         ${unbuiltHtml(m)}

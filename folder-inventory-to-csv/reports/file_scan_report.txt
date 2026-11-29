@@ -3,23 +3,23 @@
 +----------------------------------------+----------+------------------+---------------------+----------------------------------+
 |                  Name                  |   Size   |       MIME       |       Modified      |               MD5                |
 +----------------------------------------+----------+------------------+---------------------+----------------------------------+
-|               README.md                | 18.36 KB |  text/markdown   | 2026-11-29 15:30:20 | e29b7c68817fa4cdff7befb7b379513b |
-|         approve-and-copy.json          | 2.68 KB  | application/json | 2026-11-29 15:30:20 | 8f464644150cb6011233b7a2829398ed |
-|          approve-and-copy.md           | 3.08 KB  |  text/markdown   | 2026-11-29 15:30:20 | 98f531f3159131abb74d7165b5f4fcb5 |
-|    documentation-digest-entry.tmpl     |   91 B   |                  | 2026-11-29 15:30:20 | cddb8436c868fb047bb8bc0dfb3f92af |
-|    documentation-digest-judged.json    | 31.52 KB | application/json | 2026-11-29 15:30:20 | 4f4c36beda8459866e6e7ed99945e6db |
-|   documentation-digest-refined.json    | 27.17 KB | application/json | 2026-11-29 15:30:20 | a5d60774c1b163e8432dee9441b98e17 |
-|       documentation-digest.json        | 16.55 KB | application/json | 2026-11-29 15:30:20 | 37f5105072ab8ddcc97b4c1a2b6349a8 |
-|        documentation-digest.md         | 22.61 KB |  text/markdown   | 2026-11-29 15:30:20 | a07d5de174423273307f306b05721d0f |
-|       documentation-digest.tmpl        |   72 B   |                  | 2026-11-29 15:30:20 | b71bb74740fe735045251c6cbe527394 |
-|         flatten-copy-tree.json         | 4.17 KB  | application/json | 2026-11-29 15:30:20 | a118a34a623077d375007d28a3dcef4e |
-|          flatten-copy-tree.md          | 1.81 KB  |  text/markdown   | 2026-11-29 15:30:20 | 2589d3570f699442d1037a116a47cba1 |
-|  folder-inventory-to-csv-chunked.json  | 11.82 KB | application/json | 2026-11-29 15:30:20 | 055fd50c0b8976293dafaab6c1dcbaa6 |
-| folder-inventory-to-csv-described.json | 7.39 KB  | application/json | 2026-11-29 15:30:20 | db56ddf455e093568ff343ded2f89864 |
-|  folder-inventory-to-csv-tiered.json   | 9.56 KB  | application/json | 2026-11-29 15:30:20 | f9c8ae8ddd069a7a6f741251bddba0e7 |
-|      folder-inventory-to-csv.json      | 5.38 KB  | application/json | 2026-11-29 15:30:20 | 7e19c3f65879ee2f1dfc8ed8b167c812 |
-|       folder-inventory-to-csv.md       | 17.92 KB |  text/markdown   | 2026-11-29 15:30:20 | f05e4ccee9748358890d0500252f86e6 |
-|      reorganize-folder-plan.tmpl       |  396 B   |                  | 2026-11-29 15:30:20 | 6bc7cf47c7697d702bcd1e7eb6f8278d |
-|         reorganize-folder.json         | 13.38 KB | application/json | 2026-11-29 15:30:20 | 835cfc2397db79e6a3b8a14c9579e26b |
-|          reorganize-folder.md          | 6.58 KB  |  text/markdown   | 2026-11-29 15:30:20 | 61f834b549ab694548b40cadb598cfdc |
+|               README.md                | 19.48 KB |  text/markdown   | 2026-11-29 19:46:38 | da4467887b11542f69d58f33464eea80 |
+|         approve-and-copy.json          | 2.68 KB  | application/json | 2026-11-29 19:46:38 | 8f464644150cb6011233b7a2829398ed |
+|          approve-and-copy.md           | 3.08 KB  |  text/markdown   | 2026-11-29 19:46:38 | 98f531f3159131abb74d7165b5f4fcb5 |
+|    documentation-digest-entry.tmpl     |   91 B   |                  | 2026-11-29 19:46:38 | cddb8436c868fb047bb8bc0dfb3f92af |
+|    documentation-digest-judged.json    | 31.52 KB | application/json | 2026-11-29 19:46:38 | 4f4c36beda8459866e6e7ed99945e6db |
+|   documentation-digest-refined.json    | 27.17 KB | application/json | 2026-11-29 19:46:38 | a5d60774c1b163e8432dee9441b98e17 |
+|       documentation-digest.json        | 16.55 KB | application/json | 2026-11-29 19:46:38 | 37f5105072ab8ddcc97b4c1a2b6349a8 |
+|        documentation-digest.md         | 22.61 KB |  text/markdown   | 2026-11-29 19:46:38 | a07d5de174423273307f306b05721d0f |
+|       documentation-digest.tmpl        |   72 B   |                  | 2026-11-29 19:46:38 | b71bb74740fe735045251c6cbe527394 |
+|         flatten-copy-tree.json         | 4.17 KB  | application/json | 2026-11-29 19:46:38 | a118a34a623077d375007d28a3dcef4e |
+|          flatten-copy-tree.md          | 1.81 KB  |  text/markdown   | 2026-11-29 19:46:38 | 2589d3570f699442d1037a116a47cba1 |
+|  folder-inventory-to-csv-chunked.json  | 11.82 KB | application/json | 2026-11-29 19:46:38 | 055fd50c0b8976293dafaab6c1dcbaa6 |
+| folder-inventory-to-csv-described.json | 7.39 KB  | application/json | 2026-11-29 19:46:38 | db56ddf455e093568ff343ded2f89864 |
+|  folder-inventory-to-csv-tiered.json   | 9.56 KB  | application/json | 2026-11-29 19:46:38 | f9c8ae8ddd069a7a6f741251bddba0e7 |
+|      folder-inventory-to-csv.json      | 5.38 KB  | application/json | 2026-11-29 19:46:38 | 7e19c3f65879ee2f1dfc8ed8b167c812 |
+|       folder-inventory-to-csv.md       | 17.92 KB |  text/markdown   | 2026-11-29 19:46:38 | f05e4ccee9748358890d0500252f86e6 |
+|      reorganize-folder-plan.tmpl       |  396 B   |                  | 2026-11-29 19:46:38 | 6bc7cf47c7697d702bcd1e7eb6f8278d |
+|         reorganize-folder.json         | 13.38 KB | application/json | 2026-11-29 19:46:38 | 835cfc2397db79e6a3b8a14c9579e26b |
+|          reorganize-folder.md          | 6.58 KB  |  text/markdown   | 2026-11-29 19:46:38 | 61f834b549ab694548b40cadb598cfdc |
 +----------------------------------------+----------+------------------+---------------------+----------------------------------+
