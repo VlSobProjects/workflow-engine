@@ -21,7 +21,7 @@
   the bench has kept the four things below for every item and repeat; the recount ends in the bench,
   with no engine command.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 016, ADR 017, ADR 018,
-  ADR 021
+  ADR 021, ADR 025 (Draft), ADR 026 (Draft), ADR 027 (Draft)
 
 ## The consumer
 
@@ -136,7 +136,7 @@ process under the same file, and the bench cannot see it.
    than a print: a resolved definition in a declared, versioned form, given by a command that starts
    no session and repeated in the result of `run --json` (EX-51, 2026-11-27, the engine reports the
    resolved definition of the process it runs). The owner decided to take it as a decision of its
-   own; the note `2026-11-21-storage-read-contract` holds it until the ADR is opened.
+   own: Draft ADR 025, `show-definition` and the hash of the process in the result of a run.
 2. **Whether the surfaces above are checked.** This document describes them; nothing tests them as a
    set. A contract the engine publishes and tests, and a consumer asking for a change to it by a
    request letter, is the note `2026-11-21-published-contract-and-consumer-requests`.
@@ -145,13 +145,14 @@ process under the same file, and the bench cannot see it.
    a model call ran in). Where the bench relies on their names, they are added to the table above.
    The same member is to carry the digest, the quantization and the context length of the model
    that answered, looked up by the adapter and marked by their source (EX-50, 2026-11-27, the
-   adapter looks up the facts of the model that answered): the note
-   `2026-11-30-facts-of-the-model-that-answered`.
+   adapter looks up the facts of the model that answered): Draft ADR 027, a report in three groups
+   whose facts each adapter declares.
 4. **The values of every visit.** A visit tested alone needs what it read at its entry, and the state
    keeps only the last write of a parameter; deferred to an ADR (EX-39, 2026-11-19, the value written
    at every visit of a node). The bench takes the whole state at the entry of a visit and asks for
    it on every node, switched on for a session (EX-48, 2026-11-27, the state at the entry of a visit
-   is what a step tested alone takes): the note `2026-11-30-inputs-of-every-visit`. Until then a node
+   is what a step tested alone takes): Draft ADR 026, a session started with `--keep-entry-state`
+   and read by `show-entry-state`. Until then a node
    visited more than once, or one whose parameters another node wrote after its visit, cannot be
    tested alone.
 5. **The pin.** The bench pins a commit of `development`; a tag is what the engine undertakes to keep

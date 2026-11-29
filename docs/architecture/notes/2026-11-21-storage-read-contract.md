@@ -6,7 +6,7 @@
   planned before publication, and a backend with a front end that monitors and manages workflows is
   planned after it.
 - **Status:** `open`
-- **Affected:** ADR 003, ADR 004, ADR 007, ADR 008, ADR 018, ADR 021, ADR 022 (the run report reads the
+- **Affected:** ADR 025 (Draft, the resolved definition taken out of this note), ADR 003, ADR 004, ADR 007, ADR 008, ADR 018, ADR 021, ADR 022 (the run report reads the
   definition through the `Storage` contract, the first in-core reader of it, and its viewer is the
   candidate first screen of the web interface below), `docs/architecture/purpose.md` (the boundary on
   user interfaces), the notes
@@ -113,7 +113,7 @@ relative to something the resuming command gives.
 ## Open questions
 
 1. Whether the definition gets a read surface now, for the bench, or with the whole contract:
-   decided for the resolved definition, now, by an ADR of its own (section above).
+   decided for the resolved definition, now, by an ADR of its own (section above): ADR 025.
 2. Whether the monitoring back end is a consumer of the engine (outside the core, like the bench) or a
    part of it; the answer decides whether B is published at all.
 3. What "manage" means for the front end beyond the commands that exist — abort, retry, cancel — and

@@ -4,7 +4,7 @@
 - **Trigger:** session `2026-11-29-documentation-3`, landing the desk letters EX-39 (2026-11-19, the
   value written at every visit of a node stays readable after the session) and EX-48 (2026-11-27,
   the state at the entry of a visit is what a step tested alone takes).
-- **Status:** `open`
+- **Status:** `promoted → ADR 026`
 - **Affected:** ADR 021 (the record channel: names, never values), ADR 018 (session read surfaces),
   ADR 017 (the per-node visit cap), ADR 012 (the session record), ADR 011 (artifacts), ADR 007 (the
   command line), `docs/architecture/purpose.md` (a run can be explained and repeated), the scenario

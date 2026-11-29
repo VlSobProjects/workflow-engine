@@ -3,7 +3,7 @@
 - **Date:** 2026-11-30
 - **Trigger:** session `2026-11-29-documentation-3`, landing the desk letter EX-50 (2026-11-27, the
   adapter looks up the facts of the model that answered and returns them with the reply).
-- **Status:** `open`
+- **Status:** `promoted → ADR 027`
 - **Affected:** ADR 014 (the provider contract and the reply), ADR 021 (the record of a model call),
   the adapters `openai_compatible`, `lmstudio` and `ollama_systemone`, the notes
   `2026-11-29-native-model-server-adapter` and `2026-11-29-model-named-by-run-input`, the scenario
