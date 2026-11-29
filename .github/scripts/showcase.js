@@ -22,12 +22,16 @@
     all(dialog, '[data-close]').forEach(function (button) { button.addEventListener('click', function () { dialog.close(); }); });
   });
 
+  // What every playable run registers, so that a switch can stop the one that plays.
+  var stoppers = [];
+
   // Switches: a row of buttons, each showing one panel and hiding the others.
   all(document, '[data-switch]').forEach(function (group) {
     var buttons = all(group, '[data-show]');
     group.addEventListener('click', function (event) {
       var chosen = event.target.closest('[data-show]');
       if (!chosen) return;
+      stoppers.forEach(function (halt) { halt(); });
       buttons.forEach(function (button) {
         var panel = document.getElementById(button.getAttribute('data-show'));
         button.setAttribute('aria-pressed', button === chosen ? 'true' : 'false');
@@ -76,17 +80,31 @@
   var ICON = { c: '#i-code', m: '#i-model', h: '#i-human' };
   var took = function (ms) { return ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms'; };
 
+  // One dialog serves every playable run of the page: it shows a step of the run that opened it last.
+  var dialog = document.getElementById('dlg-step');
+  var shown = null;
+  if (dialog) {
+    var move = function (by) {
+      if (!shown) return;
+      var index = Math.min(shown.steps.length - 1, Math.max(0, +dialog.getAttribute('data-index') + by));
+      shown.go(index);
+      shown.open(index);
+    };
+    dialog.querySelector('[data-step="previous"]').addEventListener('click', function () { move(-1); });
+    dialog.querySelector('[data-step="next"]').addEventListener('click', function () { move(1); });
+  }
+
   all(document, '[data-player]').forEach(function (root) {
     var source = root.querySelector('script[type="application/json"]');
     var data;
     try { data = JSON.parse(source.textContent); } catch (error) { return; }
     var steps = data.steps || [], texts = data.texts || {};
     if (!steps.length) return;
-    var strip = root.querySelector('.strip'), cells = all(strip, 'button'), stages = all(root, '.stage');
+    var strip = root.querySelector('.strip'), cells = all(strip, 'button'), stages = all(root, '.stage, .steps > li');
+    var report = root.getAttribute('data-report') || '';
     var who = root.querySelector('.who'), title = root.querySelector('[data-now="title"]'), sub = root.querySelector('[data-now="sub"]');
     var more = root.querySelector('[data-now="more"]'), play = root.querySelector('[data-play]'), scrub = root.querySelector('input[type=range]');
     var playIcon = play.querySelector('use'), playText = play.querySelector('span');
-    var dialog = document.getElementById('dlg-step');
     var current = -1, timer = null;
     var say = function (index) { return texts[steps[index][0]] || steps[index][0]; };
 
@@ -119,6 +137,10 @@
     function open(index) {
       if (!dialog || !canDialog) return;
       var step = steps[index];
+      var link = dialog.querySelector('[data-step="report"]');
+      shown = self;
+      link.hidden = !report;
+      if (report) link.setAttribute('href', report);
       var rows = [['Name in the graph', step[0], true], [step[1] === 'h' ? 'Answered after' : 'Took', took(step[2]), false]];
       if (step[1] === 'm') rows.push(['Model', step[5], true], ['Prompt', step[6] + ' tokens', false], ['Answer', step[7] + ' tokens', false]);
       else if (step[3]) rows.push(['Function', step[3], true]);
@@ -152,14 +174,7 @@
     });
     scrub.addEventListener('input', function () { stop(); go(+scrub.value); });
     more.addEventListener('click', function () { open(current); });
-    if (dialog) {
-      var move = function (by) {
-        var index = Math.min(steps.length - 1, Math.max(0, +dialog.getAttribute('data-index') + by));
-        go(index);
-        open(index);
-      };
-      dialog.querySelector('[data-step="previous"]').addEventListener('click', function () { move(-1); });
-      dialog.querySelector('[data-step="next"]').addEventListener('click', function () { move(1); });
-    }
+    var self = { steps: steps, go: go, open: open };
+    stoppers.push(function () { if (timer) stop(); });
   });
 })();

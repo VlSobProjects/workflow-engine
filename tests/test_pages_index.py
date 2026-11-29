@@ -275,7 +275,8 @@ def test_a_flow_and_a_node_without_a_text_are_shown_under_their_own_names(tmp_pa
     page = (site / "flow-nobody-described" / "index.html").read_text(encoding="utf-8")
     assert "<h3>flow-nobody-described</h3>" in root and "No model" in root
     assert "Step 1: NODE_A" in root and '"echo_value"' in root
-    assert "<h1>flow-nobody-described</h1>" in page and 'title="Step 2: NODE_B"' in page
+    assert "<h1>flow-nobody-described</h1>" in page and 'aria-label="Step 2: NODE_B"' in page
+    assert "data-player" in page and 'id="dlg-step"' in page
     assert 'href="../unknown.html"' in page
     assert '<a href="not-a-report.html">not-a-report</a>' in root
     assert "outside" not in root
