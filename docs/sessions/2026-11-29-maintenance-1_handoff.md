@@ -49,6 +49,9 @@ every run as a page of its own beside the demonstration of roadmap step 17.
 - The run script's first local check found a defect of the engine — a session whose queue of numbers
   was walked to its end did not load — fixed separately in `fix/param-overwrite-codec`.
 - Verified: `uv run ruff check .` clean, `uv run pytest` 1248 passed.
+- After the merge: the first runs from CI published the step 17 pages and one judged digest (68 s)
+  on `gh-pages`; switching the Pages source started no build, and a push made with the workflow token
+  may start none either, so both workflows ask Pages for a build after their push.
 
 ## Decisions
 1. **The site is the `gh-pages` branch, a folder per digest run.** Not taken: a Pages artifact rebuilt

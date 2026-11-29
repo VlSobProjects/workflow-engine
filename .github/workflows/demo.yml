@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 concurrency:
   group: gh-pages
@@ -100,3 +101,8 @@ jobs:
           git add -A
           git commit -q -m "Publish the demonstration from ${COMMIT:0:7}"
           git push origin gh-pages
+      - name: Ask Pages to build the branch
+        # A push made with the workflow's own token does not start a Pages build by itself.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" --silent
