@@ -20,7 +20,8 @@
   provider failure to failure; exit code `4` with nothing run on a setup refusal. The reading ends when
   the bench has kept the four things below for every item and repeat; the recount ends in the bench,
   with no engine command.
-- **ADRs exercised:** ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 017, ADR 018, ADR 021
+- **ADRs exercised:** ADR 002, ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 016, ADR 017, ADR 018,
+  ADR 021
 
 ## The consumer
 
@@ -98,14 +99,17 @@ the engine does not promise it.
 | `export-artifact --all` | every artifact of a completed, paused or failed session copied out | `README.md` (Retrieving the result) | ADR 011 | contract |
 | `show-parameter --json` | a value in the codec envelope that `--input` and `set-input` of another session accept unchanged — the way one step is tested alone on what an earlier run kept | `README.md` (Reading a session) | ADR 018, ADR 012 | contract |
 | The `fake` adapter | scripted `replies` in the provider block, `reply` and `error` as call options, no network | `README.md`; `help-component --component-type providers --component-name fake` | ADR 014 | contract |
-| The session's copy of the definition | the file `workflow.json` in the session's storage directory | overview (Storage) | — | **implementation** |
+| The definition file passed to `--workflow-file` | the bytes the bench keeps as its evidence of what ran, identified by the SHA-256 of their canonical JSON — UTF-8, keys sorted, no insignificant whitespace; the engine reads the file and never rewrites it | `README.md` | ADR 007 | contract |
+| The session's copy of the definition | the file `workflow.json` in the session's storage directory; not read by the bench since EX-49 (2026-11-27, both ADR 002 and ADR 016 are relied on) | overview (Storage) | — | **implementation** |
 
 The session's copy of the definition is not a surface. `JsonStorage` keeps it because it is the only
 storage backend today; a database backend keeps it elsewhere, and no command prints it. The file is
 also not a copy of what the bench passed: it is the engine's serialization of the definition after
 parsing, so its hash differs from the hash of the bench's file and may change with an internal
 refactoring while the definition stays the same. The bench's evidence of what ran is the definition
-file it passed to `--workflow-file`, frozen by its own hash.
+file it passed to `--workflow-file`, frozen by its own hash. That identity holds for the file and not
+for the process the engine builds from it: a default the engine adds after the pin moved changes the
+process under the same file, and the bench cannot see it.
 
 ## Expected paths
 
@@ -128,19 +132,32 @@ file it passed to `--workflow-file`, frozen by its own hash.
 ## Open decisions the scenario still lacks
 
 1. **A read surface for the definition.** No command prints the definition a session runs, as ADR 018
-   already records. Until one exists the bench's own file is the evidence. Whether the engine
-   publishes one belongs to the note `2026-11-21-storage-read-contract`.
+   already records. Until one exists the bench's own file is the evidence. The bench asks for more
+   than a print: a resolved definition in a declared, versioned form, given by a command that starts
+   no session and repeated in the result of `run --json` (EX-51, 2026-11-27, the engine reports the
+   resolved definition of the process it runs). The owner decided to take it as a decision of its
+   own; the note `2026-11-21-storage-read-contract` holds it until the ADR is opened.
 2. **Whether the surfaces above are checked.** This document describes them; nothing tests them as a
    set. A contract the engine publishes and tests, and a consumer asking for a change to it by a
    request letter, is the note `2026-11-21-published-contract-and-consumer-requests`.
 3. **What a provider reports about a call.** The options the adapter sent and the metrics a provider
    reports are deferred to an ADR on an open member of the reply (EX-38, 2026-11-19, the environment
    a model call ran in). Where the bench relies on their names, they are added to the table above.
+   The same member is to carry the digest, the quantization and the context length of the model
+   that answered, looked up by the adapter and marked by their source (EX-50, 2026-11-27, the
+   adapter looks up the facts of the model that answered): the note
+   `2026-11-30-facts-of-the-model-that-answered`.
 4. **The values of every visit.** A visit tested alone needs what it read at its entry, and the state
    keeps only the last write of a parameter; deferred to an ADR (EX-39, 2026-11-19, the value written
-   at every visit of a node). Until then a node visited more than once cannot be tested alone.
+   at every visit of a node). The bench takes the whole state at the entry of a visit and asks for
+   it on every node, switched on for a session (EX-48, 2026-11-27, the state at the entry of a visit
+   is what a step tested alone takes): the note `2026-11-30-inputs-of-every-visit`. Until then a node
+   visited more than once, or one whose parameters another node wrote after its visit, cannot be
+   tested alone.
 5. **The pin.** The bench pins a commit of `development`; a tag is what the engine undertakes to keep
    (EX-40). A pin on a range of versions needs the published contract and a version policy first.
-6. **The list of ADRs.** `ADRs exercised` is the bench's own reading in EX-37. Any `llm` definition
-   also stands on ADR 002 (transitions, `max_attempts`) and ADR 016 (the prompt as template text);
-   they are added when the bench confirms it relies on them.
+   The bench stays at a commit and moves to a tag once one carries what it needs (EX-49).
+6. **The list of ADRs.** `ADRs exercised` is the bench's own reading in EX-37, with ADR 002
+   (transitions; the bench's template routes no failure back to its node, so `max_attempts` never
+   repeats a call) and ADR 016 (the prompt as template text) added once the bench confirmed it
+   relies on them (EX-49).

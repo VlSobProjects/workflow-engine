@@ -70,9 +70,50 @@ revisits the boundary. A browser cannot read a database backend, so such an inte
 server over the read contract this note proposes, never through the store's files; it is the reader
 alternative A cannot serve.
 
+## The resolved definition, asked for by the bench
+
+Added by session `2026-11-29-documentation-3`, from the desk letter EX-51 (2026-11-27, the engine
+reports the resolved definition of the process it runs, the same in every storage backend).
+
+The bench keeps the file it passed and its hash, so it sees a change the author made. It cannot see
+the other change: the engine building another process from the same file, for example a new field
+filled with a default after the pin moved. It asks for a resolved definition the engine publishes:
+
+- every node with its action and every parameter with its effective value, defaults included, and
+  the name and version of every component the definition loads;
+- a declared, documented form with a version of its own, not a dump of the engine's classes;
+- the same for one definition on every storage backend;
+- given by a command that starts no session;
+- and repeated in the result of `run --json`, so that what ran is shown to be what was resolved.
+
+Its hash is the identity of the process. Alternatives weighed:
+
+- **A decision of its own, now** (the owner's choice): a command and a member of the run result,
+  ahead of the rest of this contract. Cost: a published form the engine versions from then on.
+- **With the whole read contract**, when the database backends come. Cheaper now; the bench cannot
+  tell a change of the engine from a change of the definition until then.
+- **A hash of the resolved process alone** in the run result, no form. Gives the identity and
+  explains nothing about what changed.
+
+What the ADR has to settle: a component has no version today, and the version of the package that
+registered it is the candidate; whether the form is the definition as written plus the defaults, or
+the graph after the `validators` sugar is expanded; whether a resumed session reports the form it
+started under.
+
+## A session that moves between machines
+
+Added by the same session, from question 3 of the desk letter EX-46 (2026-11-23, a new consumer
+proposed: mailbox triage). A run in an ephemeral runner loses its work directory at the end, and a
+paused `ask` has to be resumed by a later run. A session of `JsonStorage` is a directory and can be
+carried as an artifact of the runner, but the session record keeps the work directory and the
+storage directory as absolute paths, so the session resumes only when it is restored under the same
+path. This is open question 4 below seen from a consumer: whether the record names its place
+relative to something the resuming command gives.
+
 ## Open questions
 
-1. Whether the definition gets a read surface now, for the bench, or with the whole contract.
+1. Whether the definition gets a read surface now, for the bench, or with the whole contract:
+   decided for the resolved definition, now, by an ADR of its own (section above).
 2. Whether the monitoring back end is a consumer of the engine (outside the core, like the bench) or a
    part of it; the answer decides whether B is published at all.
 3. What "manage" means for the front end beyond the commands that exist — abort, retry, cancel — and
