@@ -25,7 +25,11 @@ The same run, and a run of `approve-and-copy` paused on its question and then an
 without a clone: the [demonstration page](https://vlsobprojects.github.io/workflow-engine/) publishes
 the report each session wrote in CI, and the two deliverables of the inventory as the run exported
 them. It is rewritten by hand, by the `Demonstration` workflow in `.github/workflows/demo.yml`, and
-calls no model.
+calls no model. Beside it, every run of the `Documentation digest` workflow in
+`.github/workflows/digest.yml` — started by hand with a scenario (`judged`, `refined` or `simple`),
+the pages and a goal — publishes a page of its own with the digest as PDF and Markdown and the run
+report of its session, read by a model on the owner's server. Both write the `gh-pages` branch the
+site is served from.
 
 **Status: in progress, not released.**
 

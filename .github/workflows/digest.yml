@@ -1,0 +1,101 @@
+name: Documentation digest
+
+# The documentation digest with a model (roadmap step 19): runs one shipped digest on the pages and
+# the goal given here, against the owner's model server, and publishes the PDF, the Markdown and the
+# run report of the session as a page of its own on the gh-pages branch, beside the earlier runs.
+# Started by hand only, for example:
+#   gh workflow run digest.yml --ref development -f scenario=judged \
+#     -f pages="https://www.sqlite.org/limits.html" -f goal="Limits a database enforces" -f label=sqlite
+# The server is the repository secret DIGEST_BASE_URL (the /v1 root, by IPv4 address); it is written
+# into no file and searched for in the run's folder before anything is pushed.
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "judged: a judge per section, one summary per page; refined: the entry rewritten section by section; simple: one call per page"
+        type: choice
+        options: [judged, refined, simple]
+        default: judged
+      pages:
+        description: Addresses of the public pages, separated by spaces
+        type: string
+        required: true
+      goal:
+        description: What the digest collects from the pages
+        type: string
+        required: true
+      label:
+        description: A short name for the run's page (optional)
+        type: string
+        default: ""
+      judge_model:
+        description: Judge model (optional; default qwen3:4b-instruct-2507-q8_0)
+        type: string
+        default: ""
+      worker_model:
+        description: Worker model (optional; default gemma4:31b, or gemma4:26b-a4b-it-q8_0 for simple)
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    name: run the digest and publish its page
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Name the working directories
+        run: |
+          {
+            echo "WORK_DIR=$RUNNER_TEMP/digest-work"
+            echo "SITE_DIR=$RUNNER_TEMP/site"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.13"
+      - name: Install the locked environment
+        run: uv sync --locked
+
+      - name: Check out the published site
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch --depth 1 origin gh-pages:refs/remotes/origin/gh-pages
+            git worktree add "$SITE_DIR" origin/gh-pages
+            git -C "$SITE_DIR" switch -c gh-pages
+          else
+            git worktree add --orphan -b gh-pages "$SITE_DIR"
+          fi
+
+      - name: Run the digest
+        # Every input reaches the script through the environment, never through the shell text.
+        env:
+          DIGEST_BASE_URL: ${{ secrets.DIGEST_BASE_URL }}
+          SCENARIO: ${{ inputs.scenario }}
+          PAGES: ${{ inputs.pages }}
+          GOAL: ${{ inputs.goal }}
+          LABEL: ${{ inputs.label }}
+          JUDGE_MODEL: ${{ inputs.judge_model }}
+          WORKER_MODEL: ${{ inputs.worker_model }}
+        run: uv run python .github/scripts/digest_run.py
+
+      - name: Write the index pages and publish
+        env:
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          uv run python .github/scripts/pages_index.py "$SITE_DIR" "$REPO_URL" "$COMMIT" "$REF"
+          touch "$SITE_DIR/.nojekyll"
+          cd "$SITE_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish a documentation digest run from ${COMMIT:0:7}"
+          git push origin gh-pages
