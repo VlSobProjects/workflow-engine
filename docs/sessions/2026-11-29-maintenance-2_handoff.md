@@ -36,6 +36,9 @@ it is, how a run went, what it delivered, with the details one link away.
   The start page switches between one run of every demonstration; `digest/` between the three ways;
   `approve-and-copy/` between the approved and the rejected run; the page of one digest run plays
   that run. One dialog of a step serves every run of a page and links to that run's report.
+- The published digest runs, on the start page and on `digest/`, are listed as cards of the same
+  make as the ways compared above them: the way, the day, the title, the goal, the steps, the
+  numbers, the pages and the addresses.
 - A page per demonstration: `digest/` shows the stages, the three ways on the same pages and goal
   side by side with their steps, model calls and time, the opening of the result, then every run;
   `folder-inventory-to-csv/` and `approve-and-copy/` are new. `digest/<run>/` stays the page of one
