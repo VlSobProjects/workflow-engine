@@ -1,0 +1,224 @@
+{
+  "site": {
+    "headline": "Code does the work. A *model* is called only where judgment is needed.",
+    "lead": "workflow-engine runs a process written down as a graph of small steps. Each step is plain code, one question to a language model, or one question to a person. A run can stop for an answer and continue later, and it leaves a record of every step.",
+    "ideas": [
+      {"kind": "code", "title": "Code does the work", "text": "Fetching, parsing, counting, writing files. The same input gives the same result every time."},
+      {"kind": "model", "title": "A model where it earns it", "text": "One bounded question at a time, the answer checked before the run moves on. The smallest model that can do it."},
+      {"kind": "person", "title": "A person decides", "text": "The run stops on a question, keeps its state, and continues when the answer arrives."},
+      {"kind": "record", "title": "Every step is recorded", "text": "What ran, what it read and wrote, which way the run went and why."}
+    ],
+    "demonstrations": "Processes shipped with the project, each run for real. Open one to see how it ran and what it delivered.",
+    "run": {
+      "text": "Python 3.13 and uv. The folder inventory needs no model and no network.",
+      "command": [
+        "git clone {clone_url} && cd {name}",
+        "uv sync",
+        "uv run workflow-engine run --workflow-file examples/folder-inventory-to-csv.json \\",
+        "  --input \"scan_root:Path=examples\" --export-dir out --json"
+      ]
+    },
+    "motivation": "docs/motivation.md",
+    "examples": "examples",
+    "licence": "MIT licence"
+  },
+  "featured": ["documentation-digest-judged", "documentation-digest-refined", "documentation-digest"],
+  "digest": {
+    "title": "Documentation digest",
+    "purpose": "Reads public documentation pages and writes one PDF of what they say about a goal you name.",
+    "lead": "Give it public documentation pages and a goal. It fetches the pages, lets a model pick and summarise what serves the goal, and delivers one PDF with a source line under every entry.",
+    "picture": "funnel",
+    "started": "Started by hand. The models ran on the project owner's own server.",
+    "ways": "The process is a file, so changing the approach means changing the graph. Each run is published in full.",
+    "result": "The summaries are the model's. The layout and every source line are written by code.",
+    "walkthrough": "examples/documentation-digest.md",
+    "walkthrough_text": "How the ways were chosen and which models were measured."
+  },
+  "flows": {
+    "documentation-digest-judged": {
+      "title": "Documentation digest",
+      "way": {"label": "Judged", "how": "One model judges every section first, a cheap yes or no. Another writes only from what passed."},
+      "roles": {"judge": "judge", "worker": "writer"},
+      "definition": "examples/documentation-digest-judged.json",
+      "stages": [
+        {"name": "Fetch and split", "icon": "fetch", "text": "Downloads each page and cuts it into its sections, navigation left out.",
+         "nodes": ["INIT_QUEUE", "INIT_ITEMS", "INIT_URLS", "INIT_ENTRIES", "POP_PAGE", "FETCH", "READ_SECTIONS", "INIT_CHOSEN", "INIT_CHOSEN_TEXTS"]},
+        {"name": "Judge each section", "icon": "filter", "who": "judge model", "text": "One yes-or-no question per section: does it serve the goal? What passed is set aside.",
+         "nodes": ["POP_NUM", "POP_SEC", "SEC_FITS", "JUDGE", "ADD_NUM", "ADD_TEXT", "SPLIT_SEC", "POP_PART", "JUDGE_PART", "ADD_PART_NUM", "ADD_PART_TEXT",
+                   "END_PAGE", "SECTIONS", "READ_TEXT", "STASH_TEXT", "STASH_UNREAD", "STASH_NOTHING", "STASH_URL"]},
+        {"name": "Summarise", "icon": "pen", "who": "writer model", "text": "Writes one entry per page from the sections that passed.",
+         "nodes": ["INIT_WORK_ITEMS", "INIT_WORK_URLS", "POP_WORK", "POP_ITEM", "CHECK_ITEM", "FITS", "SUMMARIZE", "SPLIT_TEXT", "INIT_PARTS", "POP_CHUNK",
+                   "SUMMARIZE_CHUNK", "APPEND_PART", "SUMMARIZE_PARTS", "SKIP_PAGE", "SKIP_IRRELEVANT", "SKIP_TITLE", "APPEND_ENTRY"]},
+        {"name": "Title and opening", "icon": "title", "who": "writer model", "text": "Names the digest and introduces it.", "nodes": ["COMPOSE"]},
+        {"name": "Write the PDF", "icon": "pdf", "text": "Lays out every entry with its source line. No model touches the layout.", "nodes": ["WRITE_MARKDOWN", "WRITE_PDF"]}
+      ],
+      "outcomes": {
+        "JUDGE": {"ADD_NUM": "Section kept", "POP_NUM": "Section left out", "SPLIT_SEC": "Section too long for one question, split into parts"},
+        "JUDGE_PART": {"ADD_PART_NUM": "Part kept", "POP_PART": "Part left out"}
+      },
+      "nodes": {
+        "INIT_QUEUE": "Puts the page addresses into a queue.",
+        "INIT_ITEMS": "Prepares an empty list for the texts of the pages.",
+        "INIT_URLS": "Prepares an empty list for their addresses.",
+        "INIT_ENTRIES": "Starts the digest with no entries.",
+        "POP_PAGE": "Takes the next page from the queue. With the queue empty, the run moves on to the writing.",
+        "FETCH": "Downloads the page and keeps it as a file.",
+        "READ_SECTIONS": "Cuts the page into numbered sections, navigation left out.",
+        "INIT_CHOSEN": "Prepares the list of sections that will be kept.",
+        "INIT_CHOSEN_TEXTS": "Prepares the list of their texts.",
+        "POP_NUM": "Takes the number of the next section. With none left, the page is done.",
+        "POP_SEC": "Takes the text of the next section.",
+        "SEC_FITS": "Checks the section is short enough for one question to the model.",
+        "JUDGE": "Asks the judge model one question: does this section serve the goal? Yes or no.",
+        "ADD_NUM": "Keeps the number of the section the judge accepted.",
+        "ADD_TEXT": "Keeps the text of the accepted section.",
+        "SPLIT_SEC": "Splits a section too long for one question into parts.",
+        "POP_PART": "Takes the next part of the long section.",
+        "JUDGE_PART": "Asks the judge model the same question about one part of the section.",
+        "ADD_PART_NUM": "Keeps the number of the section the accepted part belongs to.",
+        "ADD_PART_TEXT": "Keeps the text of the accepted part.",
+        "END_PAGE": "Every section of this page has been judged. Checks whether any was kept.",
+        "STASH_UNREAD": "Notes that the page could not be read.",
+        "STASH_NOTHING": "Notes that the page holds nothing for the goal.",
+        "STASH_URL": "Remembers which address the text came from.",
+        "SECTIONS": "Writes the accepted sections of the page to a file.",
+        "READ_TEXT": "Reads the accepted text back.",
+        "STASH_TEXT": "Sets the text aside for the writing phase.",
+        "INIT_WORK_ITEMS": "Queues the texts set aside for the writing phase.",
+        "INIT_WORK_URLS": "Queues their addresses.",
+        "POP_WORK": "Takes the next address to write about. With none left, the run moves on to the title.",
+        "POP_ITEM": "Takes the text that goes with it.",
+        "CHECK_ITEM": "Checks the page has something to write from.",
+        "FITS": "Checks the text fits into one prompt of the writer model.",
+        "SUMMARIZE": "Asks the writer model for a heading and a summary of the accepted sections.",
+        "SPLIT_TEXT": "Splits a text too large for one prompt into parts.",
+        "INIT_PARTS": "Starts an empty collection of part summaries.",
+        "POP_CHUNK": "Takes the next part of the text.",
+        "SUMMARIZE_CHUNK": "Asks the writer model what one part holds for the goal.",
+        "APPEND_PART": "Adds the summary of the part to the collection.",
+        "SUMMARIZE_PARTS": "Asks the writer model to merge the part summaries into the entry of the page.",
+        "SKIP_PAGE": "Writes the line saying the page could not be read.",
+        "SKIP_IRRELEVANT": "Writes the line saying the page holds nothing for the goal.",
+        "SKIP_TITLE": "Uses the address of the page as the heading of its entry.",
+        "APPEND_ENTRY": "Code adds the entry and its source line to the digest.",
+        "COMPOSE": "Asks the writer model for the title of the digest and its opening paragraph.",
+        "WRITE_MARKDOWN": "Writes the digest as Markdown.",
+        "WRITE_PDF": "Lays the digest out as a PDF."
+      }
+    },
+    "documentation-digest-refined": {
+      "title": "Documentation digest",
+      "extends": "documentation-digest-judged",
+      "way": {"label": "Refined", "how": "Filtered the same way, then the entry is rewritten section by section."},
+      "roles": {"judge": "judge", "worker": "writer"},
+      "definition": "examples/documentation-digest-refined.json",
+      "stages": [
+        {"name": "Fetch and split", "icon": "fetch", "text": "Downloads each page and cuts it into its sections, navigation left out.",
+         "nodes": ["INIT_QUEUE", "INIT_ITEMS", "INIT_URLS", "INIT_ENTRIES", "POP_PAGE", "FETCH", "READ_SECTIONS", "INIT_CHOSEN", "INIT_CHOSEN_TEXTS"]},
+        {"name": "Judge each section", "icon": "filter", "who": "judge model", "text": "One yes-or-no question per section: does it serve the goal? What passed is set aside.",
+         "nodes": ["POP_NUM", "POP_SEC", "SEC_FITS", "JUDGE", "ADD_NUM", "ADD_TEXT", "SPLIT_SEC", "POP_PART", "JUDGE_PART", "ADD_PART_NUM", "ADD_PART_TEXT",
+                   "END_PAGE", "STASH_TEXTS", "STASH_UNREAD", "STASH_NOTHING", "STASH_URL"]},
+        {"name": "Rewrite section by section", "icon": "pen", "who": "writer model", "text": "Reads the sections that passed one at a time and rewrites the notes of the page after each, then turns the notes into the entry.",
+         "nodes": ["INIT_WORK_ITEMS", "INIT_WORK_URLS", "POP_WORK", "POP_ITEM", "CHECK_ITEM", "INIT_UNITS", "INIT_NOTES", "POP_UNIT", "REFINE", "FINAL",
+                   "SKIP_PAGE", "SKIP_IRRELEVANT", "SKIP_TITLE", "APPEND_ENTRY"]},
+        {"name": "Title and opening", "icon": "title", "who": "writer model", "text": "Names the digest and introduces it.", "nodes": ["COMPOSE"]},
+        {"name": "Write the PDF", "icon": "pdf", "text": "Lays out every entry with its source line. No model touches the layout.", "nodes": ["WRITE_MARKDOWN", "WRITE_PDF"]}
+      ],
+      "outcomes": {
+        "JUDGE": {"ADD_NUM": "Section kept", "POP_NUM": "Section left out", "SPLIT_SEC": "Section too long for one question, split into parts"},
+        "JUDGE_PART": {"ADD_PART_NUM": "Part kept", "POP_PART": "Part left out"}
+      },
+      "nodes": {
+        "STASH_TEXTS": "Sets the accepted sections aside for the writing phase.",
+        "INIT_UNITS": "Queues the accepted sections of this page.",
+        "INIT_NOTES": "Starts the notes of the page empty.",
+        "POP_UNIT": "Takes the next accepted section. With none left, the notes are complete.",
+        "REFINE": "Asks the writer model to rewrite the notes so that they also hold this section.",
+        "FINAL": "Asks the writer model to turn the notes into the entry of the page: a heading and a summary."
+      }
+    },
+    "documentation-digest": {
+      "title": "Documentation digest",
+      "extends": "documentation-digest-judged",
+      "way": {"label": "Whole page", "how": "One call per page: the model reads the whole page and summarises it."},
+      "roles": {"local": "model"},
+      "definition": "examples/documentation-digest.json",
+      "stages": [
+        {"name": "Fetch and extract", "icon": "fetch", "text": "Downloads each page and takes its text out, navigation left out.",
+         "nodes": ["INIT_QUEUE", "INIT_ENTRIES", "POP_PAGE", "FETCH", "EXTRACT", "READ_TEXT"]},
+        {"name": "Summarise", "icon": "pen", "text": "Writes one entry per page from the whole text of the page.",
+         "nodes": ["FITS", "SUMMARIZE", "SPLIT_TEXT", "INIT_PARTS", "POP_CHUNK", "SUMMARIZE_CHUNK", "APPEND_PART", "SUMMARIZE_PARTS", "SKIP_PAGE", "SKIP_TITLE", "APPEND_ENTRY"]},
+        {"name": "Title and opening", "icon": "title", "text": "Names the digest and introduces it.", "nodes": ["COMPOSE"]},
+        {"name": "Write the PDF", "icon": "pdf", "text": "Lays out every entry with its source line. No model touches the layout.", "nodes": ["WRITE_MARKDOWN", "WRITE_PDF"]}
+      ],
+      "nodes": {
+        "POP_PAGE": "Takes the next page from the queue. With the queue empty, the run moves on to the title.",
+        "EXTRACT": "Takes the text out of the page, navigation left out, and keeps it as a file.",
+        "READ_TEXT": "Reads the text of the page back.",
+        "FITS": "Checks the text fits into one prompt of the model.",
+        "SUMMARIZE": "Asks the model for a heading and a summary of the whole page.",
+        "SUMMARIZE_CHUNK": "Asks the model what one part holds for the goal.",
+        "SUMMARIZE_PARTS": "Asks the model to merge the part summaries into the entry of the page.",
+        "COMPOSE": "Asks the model for the title of the digest and its opening paragraph."
+      }
+    },
+    "approve-and-copy": {
+      "title": "Approve and copy",
+      "purpose": "Measures a file, asks a person whether to copy it, and copies only after a yes.",
+      "lead": "The run measures a file and stops on a question. Nothing else happens until someone answers: a yes copies the file, a no ends the run with nothing copied.",
+      "dialog": "The run stops on a question. Answer it and see where the run goes.",
+      "open": "Try the question yourself",
+      "picture": "decision",
+      "definition": "examples/approve-and-copy.json",
+      "walkthrough": "examples/approve-and-copy.md",
+      "walkthrough_text": "How the question is asked and answered from the command line.",
+      "stages": [
+        {"name": "Measure the file", "text": "Reads the size of the file, so the question can state it.", "nodes": ["READ_SIZE"]},
+        {"name": "Ask for approval", "text": "Stops and waits for a person. The state is saved, and the run can wait as long as it takes.", "nodes": ["ASK_APPROVAL"]},
+        {"name": "Copy the file", "text": "Runs only after the answer was a yes.", "nodes": ["COPY"]},
+        {"name": "Report the copy", "text": "Says where the copy went and ends the run.", "nodes": ["REPORT_COPY"]},
+        {"name": "Report the rejection", "text": "Says who rejected the copy and ends the run. Nothing was copied.", "nodes": ["REPORT_REJECTION"]}
+      ],
+      "answers": {
+        "approved": {"button": "Approve", "tone": "ok", "ending": "REPORT_COPY", "state": "Approved, then copied",
+                     "outcome": "Approved by {reviewer}. The run continued from where it stopped: the file was copied and the run completed."},
+        "rejected": {"button": "Reject", "tone": "stop", "ending": "REPORT_REJECTION", "state": "Rejected, nothing copied",
+                     "outcome": "Rejected by {reviewer}. The run took the other route: it reported the rejection and ended. Nothing was copied."}
+      },
+      "nodes": {
+        "READ_SIZE": "Measures the size of the file.",
+        "ASK_APPROVAL": "Stops and asks a person whether the file may be copied.",
+        "COPY": "Copies the file into the target folder.",
+        "REPORT_COPY": "Reports where the copy went and ends the run.",
+        "REPORT_REJECTION": "Reports who rejected the copy and ends the run. Nothing was copied."
+      }
+    },
+    "folder-inventory-to-csv": {
+      "title": "Folder inventory",
+      "purpose": "Walks a folder tree and writes a CSV table of every file and a report per folder.",
+      "lead": "The run walks a folder tree. One short loop handles one entry: take the next path, check what it is, add a row for a file or queue the entries of a folder. Then the same rows are written twice: one CSV table, and a report with one table per folder.",
+      "picture": "table",
+      "definition": "examples/folder-inventory-to-csv.json",
+      "walkthrough": "examples/folder-inventory-to-csv.md",
+      "walkthrough_text": "How the walk works and how to read it back.",
+      "preview": {"file": "reports/file_scan_table.csv", "title": "The table it wrote, first rows", "columns": ["Name", "Size", "MIME", "MD5"], "rows": 5, "cut": {"MD5": 8}},
+      "stages": [
+        {"name": "Prepare", "text": "Starts an empty queue and an empty table, and queues the entries of the folder.", "nodes": ["INIT_QUEUE", "INIT_ROWS", "SEED_QUEUE"]},
+        {"name": "Walk the tree", "text": "One loop per entry: a file gets a row with its name, size, type, time and checksum; a folder has its entries queued.",
+         "nodes": ["POP_NEXT", "EMIT_CUR_PATH", "COLLECT", "ENQUEUE"]},
+        {"name": "Write the files", "text": "Writes the rows as one CSV table and as a report with one table per folder.", "nodes": ["WRITE_TABLE", "WRITE_REPORT"]}
+      ],
+      "nodes": {
+        "INIT_QUEUE": "Prepares an empty queue of paths to visit.",
+        "INIT_ROWS": "Prepares an empty table.",
+        "SEED_QUEUE": "Puts the entries of the folder into the queue.",
+        "POP_NEXT": "Takes the next path from the queue. With the queue empty, the walk is over.",
+        "EMIT_CUR_PATH": "Checks whether the path is a file or a folder.",
+        "COLLECT": "Reads the facts of the file and adds a row: folder, name, size, type, modified time, MD5.",
+        "ENQUEUE": "Puts the entries of this folder into the queue.",
+        "WRITE_TABLE": "Writes every row into one CSV table.",
+        "WRITE_REPORT": "Writes the same rows as a report, one table per folder."
+      }
+    }
+  }
+}
