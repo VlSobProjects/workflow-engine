@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hard Limits and Resource Constraints in PostgreSQL and SQLite</title>
+<style>
+:root { --bg: #fbfbfa; --fg: #1d1d1b; --muted: #5f5f5a; --line: #deddd8; --link: #1f5fbf; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171716; --fg: #ecebe6; --muted: #a3a29c; --line: #34332f; --link: #8ab4f8; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 48rem; margin: 0 auto; padding: 2.5rem 16px; }
+h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 .25rem; }
+p { margin: .5rem 0 1rem; }
+a { color: var(--link); }
+ul { list-style: none; padding: 0; margin: 1rem 0; border-top: 1px solid var(--line); }
+li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
+li a { font-weight: 600; }
+li span { display: block; color: var(--muted); overflow-wrap: anywhere; }
+ul.text { list-style: disc; padding-left: 1.4rem; border-top: 0; }
+ul.text li { padding: .2rem 0; border-bottom: 0; }
+.facts { color: var(--muted); overflow-wrap: anywhere; }
+footer { color: var(--muted); font-size: .9rem; margin-top: 2rem; }
+code { font-size: .9em; }
+</style>
+</head>
+<body>
+<main>
+<p class="facts"><a href="../">Every digest run</a> · <a href="digest.pdf">PDF</a> · <a href="digest.md">Markdown</a> · <a href="report.html">run report</a></p><p class="facts">Goal: Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded<br><code>refined</code> · 2026-11-29 15:37 UTC · 88 s · judge: <code>qwen3:4b-instruct-2507-q8_0</code>; worker: <code>gemma4:31b</code></p>
+<h1>Hard Limits and Resource Constraints in PostgreSQL and SQLite</h1>
+<p>These entries detail the technical constraints and maximum capacities for PostgreSQL and SQLite. They outline specific limits regarding database size, table columns, row counts, and field lengths. The documentation also covers restrictions on query parameters, join limits, and schema objects, including how these ceilings are enforced and the consequences of exceeding them, such as returning SQLITE_FULL in SQLite.</p>
+<h2>PostgreSQL Database Hard Limits and Constraints</h2>
+<p>PostgreSQL enforces several hard limits, although performance and disk space often act as practical constraints. While the overall database size is unlimited, the system caps the number of databases at 4,294,950,911 and the number of relations per database at 1,431,650,303. A single relation&#x27;s size is limited to 32 TB when using the default BLCKSZ of 8192 bytes, and the number of rows per table is determined by the tuples that can fit onto 4,294,967,295 pages. Tables are limited to 1,600 columns, a number further restricted by the requirement that tuples must fit on a single 8192-byte heap page; notably, dropped columns still count toward this limit. Variable-length fields such as varchar, text, and char may be stored out-of-line in TOAST tables, utilizing an 18-byte pointer in the heap. While there is a theoretical maximum of 2^32 out-of-line values due to 32-bit OIDs, filling this space can degrade the performance of INSERT and UPDATE operations. Additional constraints include a maximum of 32,767 CHECK constraints per table, a result set limit of 1,664 columns, and a maximum field size of 1 GB. While the number of indexes per table is unlimited, it is capped by the maximum relations per database. Furthermore, partition keys and columns per index are limited to 32, and function arguments are limited to 100; these three limits, along with the 63-byte identifier length, can be increased by recompiling PostgreSQL. Finally, the system restricts query parameters to a maximum of 65,535.</p>
+<p>Source: <a href="https://www.postgresql.org/docs/current/limits.html">https://www.postgresql.org/docs/current/limits.html</a></p>
+<h2>SQLite Database Resource Limits and Constraints</h2>
+<p>SQLite implements various limits on sizes and quantities to maintain stability and prevent resource exhaustion or denial-of-service attacks. While many limits are established via compile-time macros, they can be lowered during run-time using the sqlite3_limit() interface.</p>
+<p>String and BLOB lengths, as well as maximum row size, are governed by SQLITE_MAX_LENGTH, which defaults to 1 billion bytes with a hard ceiling of 2,147,483,645 bytes. SQL statement length is similarly managed by SQLITE_MAX_SQL_LENGTH (default 1 billion bytes). The number of columns in tables, indices, views, result sets, and specific statement terms is limited by SQLITE_MAX_COLUMN, defaulting to 2000 with a maximum of 32767.</p>
+<p>Additional constraints include a limit of 64 tables in a join, an expression tree depth of SQLITE_MAX_EXPR_DEPTH (default 1000), and function arguments capped by SQLITE_MAX_FUNCTION_ARG (default 1000, max 32767). Compound SELECT statements are limited to SQLITE_MAX_COMPOUND_SELECT (default 500) terms, and LIKE or GLOB patterns are restricted to SQLITE_MAX_LIKE_PATTERN_LENGTH (default 50,000 bytes). Host parameter numbers are capped at 32,766 for versions after 3.32.0 via SQLITE_MAX_VARIABLE_NUMBER.</p>
+<p>Operational limits include a recursive trigger depth governed by SQLITE_MAX_TRIGGER_DEPTH (default 1000) and the number of attached databases limited by SQLITE_MAX_ATTACHED (default 10, max 125). Database file size is constrained by SQLITE_MAX_PAGE_COUNT (default 4,294,967,294 pages), potentially reaching approximately 281 terabytes depending on page size; exceeding this limit returns SQLITE_FULL. Although the theoretical row limit is 2^64, the file size limit is typically reached first. Finally, schema objects are capped by SQLITE_LIMIT_SCHEMA, which defaults to 10 million.</p>
+<p>Source: <a href="https://www.sqlite.org/limits.html">https://www.sqlite.org/limits.html</a></p>
+<footer>Indexed 2026-11-29 15:38 UTC from <a href="https://github.com/VlSobProjects/workflow-engine/commit/2ea1b84c24cb807cffe53d62f03c7e41d1a9a910"><code>2ea1b84</code></a> on <code>development</code> · <a href="https://github.com/VlSobProjects/workflow-engine">source</a></footer>
+</main>
+</body>
+</html>

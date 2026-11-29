@@ -1,0 +1,16 @@
+{
+  "title": "Hard Limits and Resource Constraints in PostgreSQL and SQLite",
+  "scenario": "refined",
+  "goal": "Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded",
+  "pages": [
+    "https://www.postgresql.org/docs/current/limits.html",
+    "https://www.sqlite.org/limits.html"
+  ],
+  "models": {
+    "judge": "qwen3:4b-instruct-2507-q8_0",
+    "worker": "gemma4:31b"
+  },
+  "seconds": 88,
+  "written": "2026-11-29 15:37 UTC",
+  "commit": "2ea1b84c24cb807cffe53d62f03c7e41d1a9a910"
+}
