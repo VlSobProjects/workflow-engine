@@ -1,0 +1,8 @@
+{"items": [
+  {"href": "folder-inventory-to-csv.html", "title": "folder-inventory-to-csv",
+   "text": "Walks the <code>examples/</code> folder and writes a CSV inventory and a per-folder report: a completed run with its loop folded on the path. Its deliverables as the run exported them: <a href=\"folder-inventory-to-csv/reports/file_scan_table.csv\">file_scan_table.csv</a>, <a href=\"folder-inventory-to-csv/reports/file_scan_report.txt\">file_scan_report.txt</a>."},
+  {"href": "approve-and-copy-paused.html", "title": "approve-and-copy, paused",
+   "text": "The run stopped on its question, before anyone answered: the pending question and the command that continues it."},
+  {"href": "approve-and-copy.html", "title": "approve-and-copy, answered",
+   "text": "The same session after a scripted answer approved the copy: completed."}
+]}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>workflow-engine demonstration</title>
+<style>
+:root { --bg: #fbfbfa; --fg: #1d1d1b; --muted: #5f5f5a; --line: #deddd8; --link: #1f5fbf; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171716; --fg: #ecebe6; --muted: #a3a29c; --line: #34332f; --link: #8ab4f8; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 48rem; margin: 0 auto; padding: 2.5rem 16px; }
+h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 .25rem; }
+p { margin: .5rem 0 1rem; }
+a { color: var(--link); }
+ul { list-style: none; padding: 0; margin: 1rem 0; border-top: 1px solid var(--line); }
+li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
+li a { font-weight: 600; }
+li span { display: block; color: var(--muted); overflow-wrap: anywhere; }
+footer { color: var(--muted); font-size: .9rem; margin-top: 2rem; }
+code { font-size: .9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>workflow-engine demonstration</h1>
+<h2>Shipped examples without a model</h2>
+<p>Each page is the report the engine's <code>report</code> command wrote for one session of a shipped example, run in CI on demand, beside the files the run delivered.</p>
+<ul><li><a href="folder-inventory-to-csv.html">folder-inventory-to-csv</a><span>Walks the <code>examples/</code> folder and writes a CSV inventory and a per-folder report: a completed run with its loop folded on the path. Its deliverables as the run exported them: <a href="folder-inventory-to-csv/reports/file_scan_table.csv">file_scan_table.csv</a>, <a href="folder-inventory-to-csv/reports/file_scan_report.txt">file_scan_report.txt</a>.</span></li><li><a href="approve-and-copy-paused.html">approve-and-copy, paused</a><span>The run stopped on its question, before anyone answered: the pending question and the command that continues it.</span></li><li><a href="approve-and-copy.html">approve-and-copy, answered</a><span>The same session after a scripted answer approved the copy: completed.</span></li></ul>
+<h2>Documentation digests with a model</h2>
+<p>Each entry is one run of a shipped documentation digest, started by hand in CI with its pages and its goal: public pages fetched, read by a model on the owner's server, delivered as a PDF.</p>
+<ul><li><span>No run published yet.</span></li></ul>
+<p><a href="digest/">Every digest run</a></p>
+<footer>Indexed 2026-11-29 15:04 UTC from <a href="https://github.com/VlSobProjects/workflow-engine/commit/07606e9dc835f62e22f2d983edcb970b9eb11977"><code>07606e9</code></a> on <code>development</code> · <a href="https://github.com/VlSobProjects/workflow-engine">source</a></footer>
+</main>
+</body>
+</html>
