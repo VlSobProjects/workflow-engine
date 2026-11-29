@@ -482,11 +482,13 @@ def stage_list(ctx: Context, run: Run) -> str:
     return f'<ol class="steps">{"".join(items)}</ol>' if items else ""
 
 
-def how_it_runs(ctx: Context, run: Run, note: str) -> str:
-    return (
-        f'<section class="sec"><h2>How it runs</h2>{stage_list(ctx, run)}{strip(run, mini=False, texts=ctx.texts)}'
-        f"{LEGEND.format(note=f'<span>{e(note)}</span>')}{time_bar(run)}</section>"
-    )
+def how_it_runs(ctx: Context, shown: list[tuple[str, Run, str, str]]) -> str:
+    """The stages of a demonstration in words, over its run or runs played step by step."""
+    shown = [item for item in shown if item[1].steps]
+    if not shown:
+        return ""
+    bar = time_bar(shown[0][1]) if len(shown) == 1 else ""
+    return f'<section class="sec"><h2>How it runs</h2>{players(ctx, "how", shown, described=True)}{bar}</section>'
 
 
 def deeper(items: list[tuple[str, str, str]]) -> str:
@@ -523,13 +525,15 @@ def script_json(data: object) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def player(ctx: Context, run: Run, title: str) -> str:
+def player(ctx: Context, run: Run, title: str, report: str = "", *, described: bool = False) -> str:
+    """One run that can be played step by step; `described` shows the stages with their texts, not as tiles."""
     facts, of_step = stage_facts(ctx, run)
     tiles = "".join(
         f'<div class="stage{"" if stage["kind"] == "c" else " " + stage["kind"]}">{icon(stage["icon"])}'
         f"<b>{e(stage['name'])}</b><span>{e(stage['who'])}</span></div>"
         for stage in facts
     )
+    stages = stage_list(ctx, run) if described else f"<div class=stages>{tiles}</div>" if tiles else ""
     cells, steps = [], []
     for index, (step, stage) in enumerate(zip(run.steps, of_step, strict=True), start=1):
         said = ctx.texts.node(run.flow_id, step.node) or step.node
@@ -557,9 +561,10 @@ def player(ctx: Context, run: Run, title: str) -> str:
         " The model took the rest." if run.count("m") and not run.count("h") else ""
     )
     return (
-        '<div class="player" data-player aria-label="A real run, playable step by step">'
+        f'<div class="player{" flat" if described else ""}" data-player data-report="{e(report)}" '
+        'aria-label="A real run, playable step by step">'
         f'<div class="bar"><b>{e(title)}</b><span>{e(" · ".join(counts))}</span></div>'
-        f"{f'<div class=stages>{tiles}</div>' if tiles else ''}"
+        f"{stages}"
         f'<div class="strip">{"".join(cells)}</div>'
         f'<div class="now"><div class="who">{icon("code")}</div><div class="txt">'
         '<b data-now="title">Every cell is one step of the run</b>'
@@ -573,12 +578,30 @@ def player(ctx: Context, run: Run, title: str) -> str:
     )
 
 
-def step_dialog(report: str) -> str:
+def players(ctx: Context, ident: str, shown: list[tuple[str, Run, str, str]], *, described: bool = False) -> str:
+    """The runs of `shown` - label, run, title, report - each playable, one at a time behind a row of buttons."""
+    shown = [item for item in shown if item[1].steps]
+    if not shown:
+        return ""
+    if len(shown) == 1:
+        _, run, title, report = shown[0]
+        return player(ctx, run, title, report, described=described)
+    panels = "".join(
+        f'<div class="panel" id="{ident}-{index}"{"" if index == 0 else " hidden"}>'
+        f"{player(ctx, run, title, report, described=described)}{time_bar(run) if described else ''}</div>"
+        for index, (_, run, title, report) in enumerate(shown)
+    )
+    choices = [(f"{ident}-{index}", label) for index, (label, _, _, _) in enumerate(shown)]
+    return f'<div class="plays">{switch("seg", choices, f"{ident}-0")}{panels}</div>'
+
+
+def step_dialog() -> str:
+    """The dialog of one step, shared by every playable run of a page; the script fills it."""
     body = (
         '<p data-step="what"></p><dl class="kv" data-step="facts"></dl><div class="links">'
         '<button class="btn small ghost" type="button" data-step="previous">← Previous</button>'
         '<button class="btn small ghost" type="button" data-step="next">Next →</button>'
-        f'<a href="{e(report)}">Open the full record</a></div>'
+        '<a data-step="report" href="" hidden>Open the full record</a></div>'
     )
     return (
         '<dialog id="dlg-step" class="narrow" aria-label="One step of the run"><div class="dlg"><header><div>'
@@ -763,9 +786,22 @@ def digest_page(ctx: Context, runs: list[Digest]) -> str:
         return head + '</div><section class="sec"><h2>Every run</h2><p class="sub">No run published yet.</p></section>'
     compared = ways(ctx, runs, lead)
     body = [head + f'<div class="given">{given(ctx, lead)}</div></div>']
-    if lead.run:
-        note = f"{plural(len(lead.run.steps), 'step')} in the order they ran, the “{way_label(ctx, lead)}” run"
-        body.append(how_it_runs(ctx, lead.run, note))
+    played = [lead] + [run for run in compared if run is not lead]
+    body.append(
+        how_it_runs(
+            ctx,
+            [
+                (
+                    way_label(ctx, run),
+                    run.run,
+                    f"The “{way_label(ctx, run)}” run",
+                    f"{run.folder}/report.html" if "report.html" in run.files else "",
+                )
+                for run in played
+                if run.run
+            ],
+        )
+    )
     count = NUMBER_WORDS.get(len(compared), str(len(compared)))
     heading = f"{count} ways, same pages, same goal" if len(compared) > 1 else "The run"
     cards = "".join(f'<article class="var">{way_card(ctx, run, "")}</article>' for run in compared)
@@ -854,7 +890,8 @@ def run_page(ctx: Context, run: Digest) -> str:
     if way_how(ctx, run):
         facts.append(f'<p class="sub">{e(way_how(ctx, run))}</p>')
     if run.run:
-        facts.append(strip(run.run, mini=False, texts=ctx.texts))
+        report = "report.html" if "report.html" in run.files else ""
+        facts.append(player(ctx, run.run, f"The “{way_label(ctx, run)}” run", report))
     facts.append(nums(digest_numbers(run)))
     if run.run:
         facts.append(time_bar(run.run))
@@ -1112,7 +1149,12 @@ def flow_page(ctx: Context, demo: Demo) -> str:
             '<section class="sec"><h2>The question</h2><p class="sub">The run stopped here and waited. '
             f"Answer the question and see which way the run goes.</p>{question(ctx, demo, up)}</section>"
         )
-    body.append(how_it_runs(ctx, run, f"{plural(len(run.steps), 'step')} in the order they ran"))
+    primary = demo.primary
+    ordered = [primary] + [item for item in demo.reports if item is not primary and not item[1].pending]
+    states = [(href, played, state_label(ctx, demo, played)[1]) for href, played in ordered]
+    body.append(
+        how_it_runs(ctx, [(state, played, f"The run: {state.lower()}", up + href) for href, played, state in states])
+    )
     files = deliverables(ctx, demo, up)
     if files or preview(ctx, demo):
         links = "".join(f'<a href="{href}">{e(name)}</a>' for href, name in files)
@@ -1173,19 +1215,17 @@ def start_page(ctx: Context, runs: list[Digest], demos: list[Demo], others: list
     lead = featured_digest(ctx, runs)
     dialogs, tiles = [], []
 
-    if lead and lead.run and lead.run.steps:
-        shown, report = lead.run, f"digest/{lead.folder}/report.html"
-        shown_title = f"A real run: {words.get('title') or 'a digest'}, {plural(len(lead.pages), 'page')}"
-    elif demos:
-        longest = max(demos, key=lambda demo: len(demo.primary[1].steps))
-        shown, report = longest.primary[1], longest.primary[0]
-        shown_title = f"A real run: {flow_title(ctx, longest.flow_id)}"
-    else:
-        shown = None
-    played = ""
-    if shown and shown.steps:
-        played = player(ctx, shown, shown_title)
-        dialogs.append(step_dialog(report))
+    shown = []
+    if lead and lead.run:
+        name = str(words.get("title") or "A digest")
+        report = f"digest/{lead.folder}/report.html" if "report.html" in lead.files else ""
+        shown.append((name, lead.run, f"A real run: {name}, {plural(len(lead.pages), 'page')}", report))
+    for demo in demos:
+        name = flow_title(ctx, demo.flow_id)
+        shown.append((name, demo.primary[1], f"A real run: {name}", demo.primary[0]))
+    played = players(ctx, "play", shown)
+    if played:
+        dialogs.append(step_dialog())
 
     if lead:
         compared = ways(ctx, runs, lead)
@@ -1302,7 +1342,8 @@ def page(ctx: Context, title: str, body: str, up: str = "", dialogs: str = "") -
         "</head>\n<body>\n"
         f'{SPRITE}\n<div class="wrap">\n<header class="top"><a class="name" href="{up or "./"}">{MARK}{e(ctx.name)}</a>'
         f"<nav>{''.join(f'<a href="{href}">{label}</a>' for href, label in nav)}</nav></header>\n"
-        f"<main>\n{body}\n</main>\n<footer>{footer}</footer>\n</div>\n{dialogs}\n"
+        f"<main>\n{body}\n</main>\n<footer>{footer}</footer>\n</div>\n"
+        f"{dialogs or (step_dialog() if 'data-player' in body else '')}\n"
         f'<script src="{up}assets/showcase.js?v={ctx.version}" defer></script>\n</body>\n</html>\n'
     )
 

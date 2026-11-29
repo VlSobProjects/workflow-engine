@@ -23,7 +23,7 @@ and a report with one table per folder. Its walkthrough is
 
 The same run, and a run of `approve-and-copy` paused on its question and then answered both ways,
 can be read without a clone: the [demonstration site](https://vlsobprojects.github.io/workflow-engine/)
-opens on one real run played step by step and gives every demonstration a page of its own, with the
+plays a real run of every demonstration step by step and gives each a page of its own, with the
 report each session wrote in CI and the two deliverables of the inventory as the run exported them.
 The reports are rewritten by hand, by the `Demonstration` workflow in `.github/workflows/demo.yml`,
 which calls no model. Beside them, every run of the `Documentation digest` workflow in

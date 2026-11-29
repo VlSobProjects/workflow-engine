@@ -32,6 +32,10 @@ it is, how a run went, what it delivered, with the details one link away.
 - The start page: one paragraph and four points in plain words, a run of the judged digest that can
   be played step by step with a dialog per step, a tile per demonstration that opens a preview, the
   latest digest runs, the command that runs an example locally, and the commit in one footer line.
+- After the owner's review of the live pages: every page plays its runs, not the start page alone.
+  The start page switches between one run of every demonstration; `digest/` between the three ways;
+  `approve-and-copy/` between the approved and the rejected run; the page of one digest run plays
+  that run. One dialog of a step serves every run of a page and links to that run's report.
 - A page per demonstration: `digest/` shows the stages, the three ways on the same pages and goal
   side by side with their steps, model calls and time, the opening of the result, then every run;
   `folder-inventory-to-csv/` and `approve-and-copy/` are new. `digest/<run>/` stays the page of one
@@ -78,8 +82,8 @@ it is, how a run went, what it delivered, with the details one link away.
   the start page is not measured.
 
 ## Next steps
-1. The owner pushes `development` and runs `Demonstration` once, which publishes the rejected run
-   and rewrites the pages; a run of `Documentation digest` rewrites them as well.
+1. Done on 2026-11-29: `development` pushed and `Demonstration` run, the pages and the rejected run
+   live. The playable runs on every page go live with the next run of either publishing workflow.
 2. The owner's review of the live pages, and the corrections it asks for.
 3. The consumers told what changed, as session `2026-11-29-documentation-2` plans it.
 
