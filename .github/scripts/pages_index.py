@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,11 +34,67 @@ ul { list-style: none; padding: 0; margin: 1rem 0; border-top: 1px solid var(--l
 li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
 li a { font-weight: 600; }
 li span { display: block; color: var(--muted); overflow-wrap: anywhere; }
+ul.text { list-style: disc; padding-left: 1.4rem; border-top: 0; }
+ul.text li { padding: .2rem 0; border-bottom: 0; }
+.facts { color: var(--muted); overflow-wrap: anywhere; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 2rem; }
 code { font-size: .9em; }
 """
 
 LATEST = 5
+
+INLINE = re.compile(r"`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((https?://[^)\s]+)\)")
+
+
+def inline(text: str) -> str:
+    """The inline Markdown the digest writes - code, bold, italics, links - as HTML, everything else escaped."""
+    out, last = [], 0
+    for match in INLINE.finditer(text):
+        out.append(html.escape(text[last : match.start()]))
+        code, bold, italic, label, url = match.groups()
+        if code is not None:
+            out.append(f"<code>{html.escape(code)}</code>")
+        elif bold is not None:
+            out.append(f"<strong>{html.escape(bold)}</strong>")
+        elif italic is not None:
+            out.append(f"<em>{html.escape(italic)}</em>")
+        else:
+            out.append(f'<a href="{html.escape(url)}">{html.escape(label)}</a>')
+        last = match.end()
+    out.append(html.escape(text[last:]))
+    return "".join(out)
+
+
+def markdown(text: str) -> str:
+    """The Markdown subset of a digest - headings, paragraphs, bullet lists - as HTML."""
+    parts = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        lines = block.splitlines()
+        heading = re.match(r"^(#{1,6}) (.*)$", lines[0])
+        if heading and len(lines) == 1:
+            level = len(heading.group(1))
+            parts.append(f"<h{level}>{inline(heading.group(2))}</h{level}>")
+        elif all(re.match(r"^\s*[-*] ", line) for line in lines):
+            items = "".join(f"<li>{inline(re.sub(r'^\s*[-*] ', '', line))}</li>" for line in lines)
+            parts.append(f'<ul class="text">{items}</ul>')
+        else:
+            parts.append(f"<p>{inline(' '.join(line.strip() for line in lines))}</p>")
+    return "\n".join(parts)
+
+
+def run_page(run: dict, folder: Path, footer: str) -> None:
+    """The digest of one run as a page of its own, with its parameters and its files."""
+    e = html.escape
+    body = markdown((folder / "digest.md").read_text(encoding="utf-8"))
+    models = "; ".join(f"{e(role)}: <code>{e(model)}</code>" for role, model in run.get("models", {}).items())
+    facts = (
+        '<p class="facts"><a href="../">Every digest run</a> · <a href="digest.pdf">PDF</a> · '
+        '<a href="digest.md">Markdown</a> · <a href="report.html">run report</a></p>'
+        f'<p class="facts">Goal: {e(run.get("goal", ""))}<br><code>{e(run.get("scenario", ""))}</code> · '
+        f"{e(run.get('written', ''))} · {e(str(run.get('seconds', '')))} s · {models}</p>"
+    )
+    title = run.get("title") or folder.name
+    (folder / "index.html").write_text(page(title, facts + "\n" + body, footer), encoding="utf-8")
 
 
 def page(title: str, body: str, footer: str) -> str:
@@ -64,11 +121,11 @@ def run_item(run: dict, prefix: str) -> str:
     pages = ", ".join(f'<a href="{e(url)}">{e(url)}</a>' for url in run.get("pages", []))
     models = "; ".join(f"{e(role)}: <code>{e(model)}</code>" for role, model in run.get("models", {}).items())
     files = (
-        f'<a href="{folder}digest.pdf">PDF</a>, <a href="{folder}digest.md">Markdown</a>, '
+        f'<a href="{folder}">page</a>, <a href="{folder}digest.pdf">PDF</a>, <a href="{folder}digest.md">Markdown</a>, '
         f'<a href="{folder}report.html">run report</a>'
     )
     return (
-        f'<li><a href="{folder}digest.pdf">{e(run.get("title") or run["folder"])}</a>'
+        f'<li><a href="{folder}">{e(run.get("title") or run["folder"])}</a>'
         f"<span>Goal: {e(run.get('goal', ''))}</span>"
         f"<span><code>{e(run.get('scenario', ''))}</code> · {e(run.get('written', ''))} · "
         f"{e(str(run.get('seconds', '')))} s · {models}</span>"
@@ -87,6 +144,10 @@ def main() -> None:
     demo_file = site / "demo.json"
     demo = json.loads(demo_file.read_text(encoding="utf-8")) if demo_file.exists() else {"items": []}
     runs = digest_runs(site)
+    for run in runs:
+        folder = site / "digest" / run["folder"]
+        if (folder / "digest.md").exists():
+            run_page(run, folder, footer)
 
     demo_items = "".join(
         f'<li><a href="{e(item["href"])}">{e(item["title"])}</a><span>{item["text"]}</span></li>'

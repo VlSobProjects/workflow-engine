@@ -37,6 +37,9 @@ every run as a page of its own beside the demonstration of roadmap step 17.
   removed and the job fails before anything is pushed.
 - `pages_index.py` writes the root page — the step 17 examples from `demo.json` and the latest digest
   runs — and `digest/index.html` with every run, newest first, every input escaped.
+  Every run also gets `index.html`, its digest rendered from the Markdown subset the digest writes —
+  headings, paragraphs, lists, code, emphasis, links — beside its parameters and its files; the
+  gallery opens it, the PDF and the run report one link away.
 - `.github/workflows/demo.yml` publishes to the same branch instead of deploying a Pages artifact:
   its pages stay at the root, at the addresses they had, and it records them in `demo.json`. Both
   workflows share one concurrency group, so two pushes never race.

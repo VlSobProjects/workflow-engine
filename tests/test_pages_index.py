@@ -76,3 +76,25 @@ def test_an_empty_site_says_nothing_is_published(tmp_path: Path) -> None:
     write_index(site)
 
     assert "No run published yet." in (site / "index.html").read_text(encoding="utf-8")
+
+
+def test_every_run_gets_a_page_of_its_digest(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    digest_run(site, "2026-11-29-1200-judged-x", "2026-11-29 12:00 UTC", "A goal")
+    (site / "digest" / "2026-11-29-1200-judged-x" / "digest.md").write_text(
+        "# A digest\n\nAn opening.\n\n## A page\n\nIt states `limit()` and **this**, not <b>that</b>.\n\n"
+        "- one\n- two\n\nSource: [https://example.org/a](https://example.org/a)\n",
+        encoding="utf-8",
+    )
+
+    write_index(site)
+
+    run_page = (site / "digest" / "2026-11-29-1200-judged-x" / "index.html").read_text(encoding="utf-8")
+    assert "<h1>A digest</h1>" in run_page and "<h2>A page</h2>" in run_page
+    assert "<code>limit()</code>" in run_page and "<strong>this</strong>" in run_page
+    assert "&lt;b&gt;that&lt;/b&gt;" in run_page
+    assert '<ul class="text"><li>one</li><li>two</li></ul>' in run_page
+    assert 'Source: <a href="https://example.org/a">https://example.org/a</a>' in run_page
+    assert 'href="digest.pdf"' in run_page and 'href="report.html"' in run_page
+    gallery = (site / "digest" / "index.html").read_text(encoding="utf-8")
+    assert '<a href="2026-11-29-1200-judged-x/">Digest 2026-11-29-1200-judged-x</a>' in gallery
