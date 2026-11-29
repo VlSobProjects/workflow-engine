@@ -1,0 +1,16 @@
+{
+  "title": "Hard Limits and Quotas for PostgreSQL and SQLite",
+  "scenario": "judged",
+  "goal": "Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded",
+  "pages": [
+    "https://www.postgresql.org/docs/current/limits.html",
+    "https://www.sqlite.org/limits.html"
+  ],
+  "models": {
+    "judge": "qwen3:4b-instruct-2507-q8_0",
+    "worker": "gemma4:31b"
+  },
+  "seconds": 68,
+  "written": "2026-11-29 15:05 UTC",
+  "commit": "07606e9dc835f62e22f2d983edcb970b9eb11977"
+}

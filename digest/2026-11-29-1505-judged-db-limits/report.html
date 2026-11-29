@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="workflow-engine report">
+<title>documentation-digest-judged · completed · workflow-engine report</title>
+<style>
+/* The viewer of ADR 022: a header with the run's ending, a sticky bar of five tabs, a node in a dialog.
+   System fonts only: the document carries no font, script or image from outside. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --sunken: #eef0f4;
+  --fg: #1b2230;
+  --muted: #5d6677;
+  --line: #d9dde5;
+  --accent: #2f55c4;
+  --accent-soft: #e5ebfb;
+  --ok: #18794e;
+  --ok-soft: #e3f3ea;
+  --bad: #b42318;
+  --bad-soft: #fbe7e5;
+  --wait: #9a5b00;
+  --wait-soft: #fbf0dc;
+  --hl: #fff2b8;
+  --font-text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151c; --surface: #191d26; --sunken: #20252f; --fg: #e6e9ef; --muted: #9aa3b4; --line: #2e3442;
+    --accent: #8aa6ff; --accent-soft: #232c47; --ok: #5cc995; --ok-soft: #173426; --bad: #ff8a7f; --bad-soft: #3d1d1b;
+    --wait: #f0b85a; --wait-soft: #3a2c14; --hl: #4a4220; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151c; --surface: #191d26; --sunken: #20252f; --fg: #e6e9ef; --muted: #9aa3b4; --line: #2e3442;
+  --accent: #8aa6ff; --accent-soft: #232c47; --ok: #5cc995; --ok-soft: #173426; --bad: #ff8a7f; --bad-soft: #3d1d1b;
+  --wait: #f0b85a; --wait-soft: #3a2c14; --hl: #4a4220; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+/* Tabs, loops and passes are hidden by the attribute; a display rule below must never show them. */
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font-text); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+code, .mono { font-family: var(--font-mono); font-size: 12.5px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+h2 { font-size: 17px; letter-spacing: -0.01em; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+button { font: inherit; color: inherit; }
+
+/* header */
+header.run { background: var(--surface); border-bottom: 1px solid var(--line); }
+header.run .wrap { padding-block: 20px 16px; display: grid; gap: 14px; }
+.title-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: baseline; }
+.title-row h1 { font-size: 24px; letter-spacing: -0.02em; font-family: var(--font-mono); font-weight: 600; }
+.sid { color: var(--muted); font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.s-completed { color: var(--ok); background: var(--ok-soft); }
+.s-failed { color: var(--bad); background: var(--bad-soft); }
+.s-paused { color: var(--wait); background: var(--wait-soft); }
+.ending { font-size: 16px; max-width: 75ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.facts div { display: grid; gap: 1px; }
+.facts .v { font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 13px; }
+
+nav.sections { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+nav.sections .wrap { display: flex; gap: 2px; overflow-x: auto; padding-block: 0; }
+nav.sections a { padding: 10px 12px; color: var(--muted); font-weight: 500; white-space: nowrap; border-bottom: 2px solid transparent; }
+nav.sections a[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); text-decoration: none; }
+nav.sections a:hover { color: var(--fg); text-decoration: none; }
+nav.sections .n { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; margin-left: 4px; font-size: 12px; }
+
+main .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; padding-block: 24px 64px; }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-top: 56px; }
+.sec-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+.sec-head p { margin: 0; color: var(--muted); }
+section[role="tabpanel"] .sec-head h2 { display: none; }
+
+/* pending */
+.pending { border: 1px solid var(--wait); background: var(--wait-soft); border-radius: var(--r); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pending h2 { color: var(--wait); }
+.pending .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pending .grid > div { min-width: 0; }
+.tmpl { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tmpl .ref { color: var(--accent); background: var(--accent-soft); border-radius: 3px; padding: 0 2px; }
+.cmd { position: relative; }
+.cmd pre { margin: 0; font-family: var(--font-mono); font-size: 12.5px; background: var(--fg); color: var(--bg); border-radius: var(--r); padding: 10px 70px 10px 12px; overflow-x: auto; white-space: pre; }
+.cmd button { position: absolute; top: 6px; right: 6px; border: 1px solid var(--muted); background: transparent; color: var(--bg); border-radius: 4px; font-size: 11.5px; padding: 2px 8px; cursor: pointer; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* tools */
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tools input, .tools select { font: inherit; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 9px; }
+.tools input { width: 220px; max-width: 100%; }
+.tools .chk { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 5px 10px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.hint { color: var(--muted); font-size: 12px; }
+.hint kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--surface); }
+
+/* path */
+.path { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.visit { display: grid; grid-template-columns: 44px minmax(120px, 170px) 1fr; gap: 0 12px; padding: 7px 12px; border-top: 1px solid var(--line); align-items: start; scroll-margin-top: 60px; }
+.visit:first-child { border-top: 0; }
+.visit .seq { font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--font-mono); font-size: 12px; padding-top: 1px; }
+.visit .who { min-width: 0; }
+.visit .who a.node { font-family: var(--font-mono); font-weight: 600; font-size: 13px; }
+.visit .ord { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.visit .what { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.visit.failed { background: var(--bad-soft); }
+.visit.hl { background: var(--hl); }
+.visit:target { box-shadow: inset 3px 0 0 var(--accent); }
+.fn { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.g { font-family: var(--font-mono); font-size: 11.5px; border-radius: 4px; padding: 0 6px; border: 1px solid var(--line); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.g.pass { color: var(--ok); border-color: currentColor; }
+.g.fail { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.to { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
+.to.fail { color: var(--bad); font-weight: 600; }
+.to.end { color: var(--ok); font-weight: 600; }
+.w { font-size: 12px; color: var(--muted); }
+.w a { font-family: var(--font-mono); }
+.err { color: var(--bad); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+
+.loop { border-top: 1px solid var(--line); }
+.loop > .loop-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; width: 100%; text-align: left; border: 0; background: var(--sunken); padding: 8px 12px; cursor: pointer; }
+.loop > .loop-head .chev { display: inline-block; width: 1em; transition: transform .15s; }
+.loop[data-open="true"] > .loop-head .chev { transform: rotate(90deg); }
+.loop-head strong { font-family: var(--font-mono); }
+.mix { display: flex; flex-wrap: wrap; gap: 4px; }
+.mix span { font-size: 11.5px; color: var(--muted); }
+.pass { border-top: 1px solid var(--line); }
+.pass > .pass-head { display: grid; grid-template-columns: 44px 1fr; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 12px; cursor: pointer; align-items: center; }
+.pass > .pass-head:hover { background: var(--sunken); }
+.pass-head .seq { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.route { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-family: var(--font-mono); font-size: 12px; min-width: 0; }
+.route .step { border-radius: 4px; padding: 0 5px; background: var(--sunken); }
+.route .step.hl { background: var(--hl); outline: 1px solid var(--wait); }
+.route .arr { color: var(--muted); }
+.pass-body { padding-left: 24px; background: color-mix(in srgb, var(--sunken) 40%, transparent); }
+.pass-body .visit { grid-template-columns: 44px minmax(120px, 170px) 1fr; }
+.cut-note { padding: 7px 12px; border-top: 1px dashed var(--wait); color: var(--wait); font-size: 12.5px; background: var(--wait-soft); }
+
+/* nodes */
+.graph { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; overflow-x: auto; }
+.graph .row { display: grid; grid-template-columns: minmax(130px, 170px) 54px 1fr; gap: 10px; align-items: baseline; font-family: var(--font-mono); font-size: 12.5px; padding: 2px 0; }
+.graph .row.unvisited a.node { color: var(--muted); }
+.graph .cnt { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.graph .tgts { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.graph .start { color: var(--accent); }
+.nodecard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); scroll-margin-top: 60px; }
+.nodecard:target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.nodecard > header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.nodecard > header h3 { font-family: var(--font-mono); font-size: 14px; }
+.tag { font-size: 11.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; color: var(--muted); }
+.tag.start { color: var(--accent); border-color: currentColor; }
+.tag.pending { color: var(--wait); border-color: currentColor; }
+.views { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.views > div { min-width: 0; padding: 10px 12px; display: grid; gap: 6px; align-content: start; }
+.views > div + div { border-left: 1px solid var(--line); }
+pre.json { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.45; overflow-x: auto; background: var(--sunken); border-radius: 4px; padding: 8px 10px; }
+.json .k { color: var(--accent); }
+.json .s { color: var(--ok); }
+.json .p { color: var(--wait); font-weight: 600; }
+table.tr { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.tr th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px 3px 0; }
+.tr td { padding: 4px 8px 4px 0; border-top: 1px solid var(--line); vertical-align: top; font-family: var(--font-mono); overflow-wrap: anywhere; min-width: 0; }
+.tr td:first-child { white-space: nowrap; }
+.tr td.n { font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
+.visits-of { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+.visits-of a { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.visits-of a.f { color: var(--bad); border-color: currentColor; }
+.build-err { color: var(--bad); background: var(--bad-soft); border-radius: 4px; padding: 6px 8px; font-size: 12.5px; }
+
+/* diagram */
+.viewseg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.viewseg button { border: 0; background: var(--surface); padding: 4px 12px; cursor: pointer; }
+.viewseg button + button { border-left: 1px solid var(--line); }
+.viewseg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.viewseg button:disabled { opacity: .5; cursor: default; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow-x: auto; padding: 12px 8px; }
+.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 12px; }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin-right: 5px; }
+.legend i.never { border-top: 1.5px dashed var(--muted); }
+.legend b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; border: 1.5px solid var(--fg); background: var(--surface); }
+.legend b.un { border: 1.5px dashed var(--muted); }
+.legend b.fa { border-color: var(--bad); background: var(--bad-soft); }
+.legend b.ub { border: 1.5px dashed var(--bad); }
+.legend b.pe { border-color: var(--wait); background: var(--wait-soft); }
+.gn { cursor: pointer; outline: none; }
+.gn rect.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.2; }
+.gn.unvisited { opacity: .6; }
+.gn.unvisited rect.box { stroke: var(--muted); stroke-dasharray: 4 3; }
+.gn.failed rect.box { stroke: var(--bad); fill: var(--bad-soft); stroke-width: 2; }
+.gn.unbuilt rect.box { stroke: var(--bad); stroke-dasharray: 5 3; stroke-width: 2; }
+.gn.pending rect.box { stroke: var(--wait); fill: var(--wait-soft); stroke-width: 2; }
+.gn.hl rect.box { fill: var(--hl); }
+.gn:hover rect.box, .gn:focus-visible rect.box { stroke: var(--accent); stroke-width: 2.4; }
+.gn .id { fill: var(--fg); font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; }
+.gn .sub { fill: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.gn .cnt { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.gn .flag { fill: var(--wait); font-family: var(--font-text); font-size: 10.5px; font-weight: 600; }
+.gn .start { fill: var(--accent); }
+.term rect { fill: var(--sunken); }
+.term text { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+.term.fail rect { fill: var(--bad-soft); }
+.term.fail text { fill: var(--bad); }
+.term.end rect { fill: var(--ok-soft); }
+.term.end text { fill: var(--ok); }
+.ge { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.ge.taken { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
+.ah { fill: var(--muted); }
+.ah.taken { fill: var(--accent); }
+.gl rect { fill: var(--surface); }
+.gl text { fill: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.gl.taken text { fill: var(--accent); }
+
+/* node dialog */
+dialog.node-dlg { width: min(1040px, calc(100% - 32px)); max-height: calc(100% - 48px); border: 1px solid var(--line); border-radius: 10px; padding: 0; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgb(0 0 0 / .25); }
+dialog.node-dlg::backdrop { background: rgb(10 14 22 / .5); }
+dialog.node-dlg .nodecard { border: 0; border-radius: 0; }
+dialog.node-dlg .nodecard > header { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.x { margin-left: auto; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 2px 10px; cursor: pointer; }
+.print-only { display: none; }
+.codes { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.codes code { font-size: 11.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; overflow-wrap: anywhere; }
+
+/* tables */
+.tbl { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow-x: auto; }
+.tbl table { border-collapse: collapse; width: 100%; min-width: 640px; }
+.tbl th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--sunken); }
+.tbl td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+.tbl tr:first-child td { border-top: 0; }
+.tbl tr:target td { background: var(--hl); }
+.val { font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 60ch; }
+.cutmark { display: block; margin-top: 4px; font-family: var(--font-text); font-size: 12px; color: var(--wait); }
+.cutmark code { color: var(--fg); }
+.ev td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+
+footer.foot .wrap { padding-block: 0 32px; color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+
+@media (max-width: 720px) {
+  .views { grid-template-columns: minmax(0, 1fr); }
+  .views > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .visit, .pass-body .visit { grid-template-columns: 34px minmax(0, 1fr); }
+  .visit .what { grid-column: 2; padding-top: 2px; }
+  .pass > .pass-head { grid-template-columns: 34px 1fr; }
+  .pass-body { padding-left: 10px; }
+  .graph .row { grid-template-columns: minmax(110px, 1fr) 40px; }
+  .graph .tgts { grid-column: 1 / -1; padding-left: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media print {
+  nav.sections, .tools, .hint, .cmd button, .viewseg, .x, dialog { display: none !important; }
+  .print-only { display: grid; gap: 12px; }
+  section[role="tabpanel"][hidden] { display: grid !important; }
+  section[role="tabpanel"] .sec-head h2 { display: block !important; }
+  body { background: #fff; color: #000; }
+  .pass-body, .loop-body { display: block !important; }
+  .nodecard, .visit, .pass { break-inside: avoid; }
+  a { color: inherit; }
+}
+
+</style>
+</head>
+<body>
+<noscript><div class="wrap" style="padding-block:24px">This report is drawn by a script embedded in the file. Open it with JavaScript enabled; the facts are in the data block of the file.</div></noscript>
+<div id="app"></div>
+<dialog class="node-dlg" id="node-dlg" aria-label="Node"></dialog>
+<script type="application/json" id="report-data">{"schema_version":"1","generated_at":"2026-11-29T15:06:41.005592+00:00","options":{"values":true,"value_cut":160,"home_replaced":true},"session":{"id":"1ce54487-ef5f-4d0b-84e4-b53f6643058d","flow_id":"documentation-digest-judged","status":"completed","started_at":"2026-11-29T15:05:33.070145+00:00","last_event_at":"2026-11-29T15:06:40.789547+00:00","nodes_visited":69,"max_nodes_visited":0,"ending":{"status":"completed","event":"workflow_completed","node_id":"WRITE_PDF"}},"definition":{"flow_id":"documentation-digest-judged","start_node_id":"INIT_QUEUE","inputs":[{"name":"pages","type":"builtins.list","required":true,"description":"Addresses of the public pages the digest is made of, in the order they are presented, for example [\"https://example.org/release-notes\"]"},{"name":"goal","type":"builtins.str","required":true,"description":"What the digest collects from the pages, named in every prompt as the measure of what is kept, for example \"API changes and incompatibilities\""}],"deliverables":["digest_pdf","digest_md"],"nodes":[{"id":"INIT_QUEUE","action_type":"function","written":{"id":"INIT_QUEUE","action_type":"function","action_parameters":{"function_name":"init_deque_param","function_parameters":{"param_name":"page_queue","items":"param.pages"}},"save_as":null,"transitions":[{"next":"INIT_ITEMS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"INIT_ITEMS"}],"build_error":null},{"id":"INIT_ITEMS","action_type":"function","written":{"id":"INIT_ITEMS","action_type":"function","action_parameters":{"function_name":"init_list_param","function_parameters":{"param_name":"page_items"}},"save_as":null,"transitions":[{"next":"INIT_URLS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"INIT_URLS"}],"build_error":null},{"id":"INIT_URLS","action_type":"function","written":{"id":"INIT_URLS","action_type":"function","action_parameters":{"function_name":"init_list_param","function_parameters":{"param_name":"page_urls"}},"save_as":null,"transitions":[{"next":"INIT_ENTRIES"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"INIT_ENTRIES"}],"build_error":null},{"id":"INIT_ENTRIES","action_type":"function","written":{"id":"INIT_ENTRIES","action_type":"function","action_parameters":{"function_name":"render_template_to_param","function_parameters":{"param_name":"digest_entries","template_text":""}},"save_as":null,"transitions":[{"next":"POP_PAGE"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"POP_PAGE"}],"build_error":null},{"id":"POP_PAGE","action_type":"function","written":{"id":"POP_PAGE","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"page_queue","param_name":"cur_url","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"INIT_WORK_ITEMS"},{"next":"FETCH"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"INIT_WORK_ITEMS"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"FETCH"}],"build_error":null},{"id":"FETCH","action_type":"function","written":{"id":"FETCH","action_type":"function","action_parameters":{"function_name":"fetch_url_to_artifact","function_parameters":{"url":"param.cur_url","artifact_name":"page_html","artifact_path":"work/page.html","allow_overwrite":true}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"READ_SECTIONS"},{"errors":["fetch_timeout","fetch_connection_error"],"next":"FETCH","attempts":true},{"errors":["fetch_http_status","fetch_body_too_large","fetch_body_not_text","fetch_scheme_refused","fetch_too_many_redirects"],"next":"STASH_UNREAD"},{"fail":"page_not_fetched"}],"validators":null,"max_attempts":1,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"READ_SECTIONS"},{"origin":"transitions[1]","guard":"errors:fetch_timeout,fetch_connection_error","attempts":true,"kind":"node","target":"FETCH"},{"origin":"transitions[2]","guard":"errors:fetch_http_status,fetch_body_too_large,fetch_body_not_text,fetch_scheme_refused,fetch_too_many_redirects","attempts":false,"kind":"node","target":"STASH_UNREAD"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"fail","target":"page_not_fetched"}],"build_error":null},{"id":"READ_SECTIONS","action_type":"function","written":{"id":"READ_SECTIONS","action_type":"function","action_parameters":{"function_name":"html_sections_to_params","function_parameters":{"source_artifact_name":"page_html","numbers_param_name":"sec_numbers","texts_param_name":"sec_texts","tags":["main","article","body"],"drop_navigation":true}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"INIT_CHOSEN"},{"errors":["html_text_no_tag","html_text_empty"],"next":"STASH_UNREAD"},{"fail":"sections_not_read"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"INIT_CHOSEN"},{"origin":"transitions[1]","guard":"errors:html_text_no_tag,html_text_empty","attempts":false,"kind":"node","target":"STASH_UNREAD"},{"origin":"transitions[2]","guard":null,"attempts":false,"kind":"fail","target":"sections_not_read"}],"build_error":null},{"id":"INIT_CHOSEN","action_type":"function","written":{"id":"INIT_CHOSEN","action_type":"function","action_parameters":{"function_name":"init_list_param","function_parameters":{"param_name":"chosen","allow_overwrite":true}},"save_as":null,"transitions":[{"next":"INIT_CHOSEN_TEXTS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"INIT_CHOSEN_TEXTS"}],"build_error":null},{"id":"INIT_CHOSEN_TEXTS","action_type":"function","written":{"id":"INIT_CHOSEN_TEXTS","action_type":"function","action_parameters":{"function_name":"init_list_param","function_parameters":{"param_name":"chosen_texts","allow_overwrite":true}},"save_as":null,"transitions":[{"next":"POP_NUM"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"POP_NUM"}],"build_error":null},{"id":"POP_NUM","action_type":"function","written":{"id":"POP_NUM","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"sec_numbers","param_name":"cur_num","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"END_PAGE"},{"next":"POP_SEC"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"END_PAGE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"POP_SEC"}],"build_error":null},{"id":"POP_SEC","action_type":"function","written":{"id":"POP_SEC","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"sec_texts","param_name":"sec_text","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"END_PAGE"},{"next":"SEC_FITS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"END_PAGE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"SEC_FITS"}],"build_error":null},{"id":"SEC_FITS","action_type":"function","written":{"id":"SEC_FITS","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.cur_num"}},"save_as":null,"transitions":[{"validator":{"function_name":"is_text_length_at_most","function_parameters":{"text":"param.sec_text","maximum":20000}},"next":"JUDGE"},{"next":"SPLIT_SEC"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"is_text_length_at_most","attempts":false,"kind":"node","target":"JUDGE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"SPLIT_SEC"}],"build_error":null},{"id":"JUDGE","action_type":"llm","written":{"id":"JUDGE","action_type":"llm","action_parameters":{"provider":"judge","prompt":"You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is one section of the page ${param.cur_url}, under its heading, or a part of a long section.\n\nSection:\n${param.sec_text}\n\nDoes this text itself state information that serves the goal? Navigation, link lists and text about other subjects do not. Answer with one word: yes or no.","answer":[{"name":"verdict","description":"yes or no"}],"format":"text","record":true},"save_as":null,"transitions":[{"guard":{"all_of":[{"no_error":true},{"any_of":[{"starts_with":"yes"},{"starts_with":"Yes"},{"starts_with":"YES"}]}]},"next":"ADD_NUM"},{"guard":{"no_error":true},"next":"POP_NUM"},{"errors":["transient","rate_limited","timeout","llm_answer_invalid"],"next":"JUDGE","attempts":true},{"errors":["context_overflow"],"next":"SPLIT_SEC"},{"fail":"judge_unavailable"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"all_of(no_error, any_of(starts_with:yes, starts_with:Yes, starts_with:YES))","attempts":false,"kind":"node","target":"ADD_NUM"},{"origin":"transitions[1]","guard":"no_error","attempts":false,"kind":"node","target":"POP_NUM"},{"origin":"transitions[2]","guard":"errors:transient,rate_limited,timeout,llm_answer_invalid","attempts":true,"kind":"node","target":"JUDGE"},{"origin":"transitions[3]","guard":"errors:context_overflow","attempts":false,"kind":"node","target":"SPLIT_SEC"},{"origin":"transitions[4]","guard":null,"attempts":false,"kind":"fail","target":"judge_unavailable"}],"build_error":null},{"id":"ADD_NUM","action_type":"function","written":{"id":"ADD_NUM","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"chosen","value":"param.cur_num"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"ADD_TEXT"},{"fail":"choice_not_collected"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"ADD_TEXT"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"choice_not_collected"}],"build_error":null},{"id":"ADD_TEXT","action_type":"function","written":{"id":"ADD_TEXT","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"chosen_texts","value":"param.sec_text"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"POP_NUM"},{"fail":"choice_not_collected"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"POP_NUM"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"choice_not_collected"}],"build_error":null},{"id":"SPLIT_SEC","action_type":"function","written":{"id":"SPLIT_SEC","action_type":"function","action_parameters":{"function_name":"split_text_to_deque","function_parameters":{"text":"param.sec_text","param_name":"part_queue","chunk_size":20000}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"POP_PART"},{"fail":"section_not_split"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"POP_PART"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"section_not_split"}],"build_error":null},{"id":"POP_PART","action_type":"function","written":{"id":"POP_PART","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"part_queue","param_name":"sec_part","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"POP_NUM"},{"next":"JUDGE_PART"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"POP_NUM"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"JUDGE_PART"}],"build_error":null},{"id":"JUDGE_PART","action_type":"llm","written":{"id":"JUDGE_PART","action_type":"llm","action_parameters":{"provider":"judge","prompt":"You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is one section of the page ${param.cur_url}, under its heading, or a part of a long section.\n\nSection:\n${param.sec_part}\n\nDoes this text itself state information that serves the goal? Navigation, link lists and text about other subjects do not. Answer with one word: yes or no.","answer":[{"name":"verdict","description":"yes or no"}],"format":"text","record":true},"save_as":null,"transitions":[{"guard":{"all_of":[{"no_error":true},{"any_of":[{"starts_with":"yes"},{"starts_with":"Yes"},{"starts_with":"YES"}]}]},"next":"ADD_PART_NUM"},{"guard":{"no_error":true},"next":"POP_PART"},{"errors":["transient","rate_limited","timeout","llm_answer_invalid"],"next":"JUDGE_PART","attempts":true},{"errors":["context_overflow"],"next":"POP_PART"},{"fail":"judge_unavailable"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"all_of(no_error, any_of(starts_with:yes, starts_with:Yes, starts_with:YES))","attempts":false,"kind":"node","target":"ADD_PART_NUM"},{"origin":"transitions[1]","guard":"no_error","attempts":false,"kind":"node","target":"POP_PART"},{"origin":"transitions[2]","guard":"errors:transient,rate_limited,timeout,llm_answer_invalid","attempts":true,"kind":"node","target":"JUDGE_PART"},{"origin":"transitions[3]","guard":"errors:context_overflow","attempts":false,"kind":"node","target":"POP_PART"},{"origin":"transitions[4]","guard":null,"attempts":false,"kind":"fail","target":"judge_unavailable"}],"build_error":null},{"id":"ADD_PART_NUM","action_type":"function","written":{"id":"ADD_PART_NUM","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"chosen","value":"param.cur_num"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"ADD_PART_TEXT"},{"fail":"choice_not_collected"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"ADD_PART_TEXT"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"choice_not_collected"}],"build_error":null},{"id":"ADD_PART_TEXT","action_type":"function","written":{"id":"ADD_PART_TEXT","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"chosen_texts","value":"param.sec_part"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"POP_PART"},{"fail":"choice_not_collected"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"POP_PART"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"choice_not_collected"}],"build_error":null},{"id":"END_PAGE","action_type":"function","written":{"id":"END_PAGE","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.chosen"}},"save_as":null,"transitions":[{"validator":{"equals":"[]"},"next":"STASH_NOTHING"},{"next":"SECTIONS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:[]","attempts":false,"kind":"node","target":"STASH_NOTHING"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"SECTIONS"}],"build_error":null},{"id":"STASH_UNREAD","action_type":"function","written":{"id":"STASH_UNREAD","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"page_items","value":"(page not read)"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"STASH_URL"},{"fail":"stash_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"STASH_URL"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"stash_not_written"}],"build_error":null},{"id":"STASH_NOTHING","action_type":"function","written":{"id":"STASH_NOTHING","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"page_items","value":"(nothing for the goal)"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"STASH_URL"},{"fail":"stash_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"STASH_URL"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"stash_not_written"}],"build_error":null},{"id":"STASH_URL","action_type":"function","written":{"id":"STASH_URL","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"page_urls","value":"param.cur_url"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"POP_PAGE"},{"fail":"stash_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"POP_PAGE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"stash_not_written"}],"build_error":null},{"id":"SECTIONS","action_type":"function","written":{"id":"SECTIONS","action_type":"function","action_parameters":{"function_name":"html_sections_to_artifact","function_parameters":{"source_artifact_name":"page_html","artifact_name":"page_text","artifact_path":"work/page.txt","sections":"param.chosen","tags":["main","article","body"],"drop_navigation":true,"allow_overwrite":true}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"READ_TEXT"},{"fail":"sections_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"READ_TEXT"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"sections_not_written"}],"build_error":null},{"id":"READ_TEXT","action_type":"function","written":{"id":"READ_TEXT","action_type":"function","action_parameters":{"function_name":"read_text_file","function_parameters":{"file_path":"artifact.page_text","param_name":"page_text"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"STASH_TEXT"},{"fail":"page_text_not_read"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"STASH_TEXT"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"page_text_not_read"}],"build_error":null},{"id":"STASH_TEXT","action_type":"function","written":{"id":"STASH_TEXT","action_type":"function","action_parameters":{"function_name":"append_to_param","function_parameters":{"param_name":"page_items","value":"param.page_text"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"STASH_URL"},{"fail":"stash_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"STASH_URL"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"stash_not_written"}],"build_error":null},{"id":"INIT_WORK_ITEMS","action_type":"function","written":{"id":"INIT_WORK_ITEMS","action_type":"function","action_parameters":{"function_name":"init_deque_param","function_parameters":{"param_name":"work_items","items":"param.page_items"}},"save_as":null,"transitions":[{"next":"INIT_WORK_URLS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"INIT_WORK_URLS"}],"build_error":null},{"id":"INIT_WORK_URLS","action_type":"function","written":{"id":"INIT_WORK_URLS","action_type":"function","action_parameters":{"function_name":"init_deque_param","function_parameters":{"param_name":"work_urls","items":"param.page_urls"}},"save_as":null,"transitions":[{"next":"POP_WORK"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"POP_WORK"}],"build_error":null},{"id":"POP_WORK","action_type":"function","written":{"id":"POP_WORK","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"work_urls","param_name":"cur_url","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"COMPOSE"},{"next":"POP_ITEM"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"COMPOSE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"POP_ITEM"}],"build_error":null},{"id":"POP_ITEM","action_type":"function","written":{"id":"POP_ITEM","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"work_items","param_name":"page_item","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"COMPOSE"},{"next":"CHECK_ITEM"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"COMPOSE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"CHECK_ITEM"}],"build_error":null},{"id":"CHECK_ITEM","action_type":"function","written":{"id":"CHECK_ITEM","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.page_item"}},"save_as":null,"transitions":[{"validator":{"equals":"(page not read)"},"next":"SKIP_PAGE"},{"validator":{"equals":"(nothing for the goal)"},"next":"SKIP_IRRELEVANT"},{"next":"FITS"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:(page not read)","attempts":false,"kind":"node","target":"SKIP_PAGE"},{"origin":"transitions[1]","guard":"equals:(nothing for the goal)","attempts":false,"kind":"node","target":"SKIP_IRRELEVANT"},{"origin":"transitions[2]","guard":null,"attempts":false,"kind":"node","target":"FITS"}],"build_error":null},{"id":"FITS","action_type":"function","written":{"id":"FITS","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.cur_url"}},"save_as":null,"transitions":[{"validator":{"function_name":"is_text_length_at_most","function_parameters":{"text":"param.page_item","maximum":60000}},"next":"SUMMARIZE"},{"next":"SPLIT_TEXT"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"is_text_length_at_most","attempts":false,"kind":"node","target":"SUMMARIZE"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"SPLIT_TEXT"}],"build_error":null},{"id":"SUMMARIZE","action_type":"llm","written":{"id":"SUMMARIZE","action_type":"llm","action_parameters":{"provider":"worker","prompt":"You are collecting information from documentation pages for this goal: ${param.goal}\n\nBelow is the text of one page: the sections chosen for the goal, or the whole page.\n\nAddress: ${param.cur_url}\n\nText:\n${param.page_item}\n\nCollect from the text what serves the goal, in about 200 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. If the text holds nothing for the goal, say so in one sentence. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, in your own words and not in the goal's wording, and \"page_summary\", the collected information as plain prose. Answer with the JSON object alone, without a preamble and without code fences.","answer":[{"name":"page_title","type":"str","description":"A heading for the page's entry, at most ten words, in the model's own words"},{"name":"page_summary","type":"str","description":"What the page states for the goal, as plain prose"}],"format":"json","record":true},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"APPEND_ENTRY"},{"errors":["transient","rate_limited","timeout","llm_answer_invalid"],"next":"SUMMARIZE","attempts":true},{"errors":["context_overflow"],"next":"SPLIT_TEXT"},{"fail":"summary_unavailable"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"APPEND_ENTRY"},{"origin":"transitions[1]","guard":"errors:transient,rate_limited,timeout,llm_answer_invalid","attempts":true,"kind":"node","target":"SUMMARIZE"},{"origin":"transitions[2]","guard":"errors:context_overflow","attempts":false,"kind":"node","target":"SPLIT_TEXT"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"fail","target":"summary_unavailable"}],"build_error":null},{"id":"SPLIT_TEXT","action_type":"function","written":{"id":"SPLIT_TEXT","action_type":"function","action_parameters":{"function_name":"split_text_to_deque","function_parameters":{"text":"param.page_item","param_name":"chunk_queue","chunk_size":6000}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"INIT_PARTS"},{"fail":"page_text_not_split"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"INIT_PARTS"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"page_text_not_split"}],"build_error":null},{"id":"INIT_PARTS","action_type":"function","written":{"id":"INIT_PARTS","action_type":"function","action_parameters":{"function_name":"render_template_to_param","function_parameters":{"param_name":"part_summaries","template_text":""}},"save_as":null,"transitions":[{"next":"POP_CHUNK"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"POP_CHUNK"}],"build_error":null},{"id":"POP_CHUNK","action_type":"function","written":{"id":"POP_CHUNK","action_type":"function","action_parameters":{"function_name":"set_param_from_deque","function_parameters":{"deque_param_name":"chunk_queue","param_name":"cur_chunk","on_empty":"empty","on_set":"has_item"}},"save_as":null,"transitions":[{"validator":{"equals":"empty"},"next":"SUMMARIZE_PARTS"},{"next":"SUMMARIZE_CHUNK"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"equals:empty","attempts":false,"kind":"node","target":"SUMMARIZE_PARTS"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"node","target":"SUMMARIZE_CHUNK"}],"build_error":null},{"id":"SUMMARIZE_CHUNK","action_type":"llm","written":{"id":"SUMMARIZE_CHUNK","action_type":"llm","action_parameters":{"provider":"worker","prompt":"You are collecting information from documentation pages for this goal: ${param.goal}\n\nThe page ${param.cur_url} is too large to read at once; below is one part of it.\n\nPart:\n${param.cur_chunk}\n\nCollect from this part what serves the goal, in about 80 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. If the part holds nothing for the goal, answer with an empty line. Answer with the text alone, without a preamble.","answer":[{"name":"part_summary","description":"What this part states for the goal, about 80 words"}],"format":"text","record":true},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"APPEND_PART"},{"errors":["transient","rate_limited","timeout","llm_answer_invalid"],"next":"SUMMARIZE_CHUNK","attempts":true},{"errors":["context_overflow"],"fail":"chunk_too_large"},{"fail":"summary_unavailable"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"APPEND_PART"},{"origin":"transitions[1]","guard":"errors:transient,rate_limited,timeout,llm_answer_invalid","attempts":true,"kind":"node","target":"SUMMARIZE_CHUNK"},{"origin":"transitions[2]","guard":"errors:context_overflow","attempts":false,"kind":"fail","target":"chunk_too_large"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"fail","target":"summary_unavailable"}],"build_error":null},{"id":"APPEND_PART","action_type":"function","written":{"id":"APPEND_PART","action_type":"function","action_parameters":{"function_name":"render_template_to_param","function_parameters":{"param_name":"part_summaries","template_text":"${param.part_summary}","mode":"append","separator":"\n\n"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"POP_CHUNK"},{"fail":"parts_not_collected"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"POP_CHUNK"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"parts_not_collected"}],"build_error":null},{"id":"SUMMARIZE_PARTS","action_type":"llm","written":{"id":"SUMMARIZE_PARTS","action_type":"llm","action_parameters":{"provider":"worker","prompt":"You are collecting information from documentation pages for this goal: ${param.goal}\n\nThe page ${param.cur_url} was too large to read at once, so it was read part by part.\n\nWhat was collected from its parts, in order, one paragraph each:\n\n${param.part_summaries}\n\nMerge it into one text of about 200 words of plain prose. State only what the text says, with its own names and values; add nothing from your own knowledge. Do not repeat the goal's wording as if it were the page's content. Answer as a JSON object with exactly two members: \"page_title\", a heading of at most ten words naming what the page is about, in your own words and not in the goal's wording, and \"page_summary\", the merged text as plain prose. Answer with the JSON object alone, without a preamble and without code fences.","answer":[{"name":"page_title","type":"str","description":"A heading for the page's entry, at most ten words, in the model's own words"},{"name":"page_summary","type":"str","description":"What the page states for the goal, as plain prose"}],"format":"json","record":true},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"APPEND_ENTRY"},{"errors":["transient","rate_limited","timeout","llm_answer_invalid"],"next":"SUMMARIZE_PARTS","attempts":true},{"errors":["context_overflow"],"fail":"parts_too_large"},{"fail":"summary_unavailable"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"APPEND_ENTRY"},{"origin":"transitions[1]","guard":"errors:transient,rate_limited,timeout,llm_answer_invalid","attempts":true,"kind":"node","target":"SUMMARIZE_PARTS"},{"origin":"transitions[2]","guard":"errors:context_overflow","attempts":false,"kind":"fail","target":"parts_too_large"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"fail","target":"summary_unavailable"}],"build_error":null},{"id":"SKIP_PAGE","action_type":"function","written":{"id":"SKIP_PAGE","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"This page could not be read."}},"save_as":"page_summary","transitions":[{"next":"SKIP_TITLE"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"SKIP_TITLE"}],"build_error":null},{"id":"SKIP_IRRELEVANT","action_type":"function","written":{"id":"SKIP_IRRELEVANT","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"This page holds nothing for the goal."}},"save_as":"page_summary","transitions":[{"next":"SKIP_TITLE"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"SKIP_TITLE"}],"build_error":null},{"id":"SKIP_TITLE","action_type":"function","written":{"id":"SKIP_TITLE","action_type":"function","action_parameters":{"function_name":"echo_value","function_parameters":{"value":"param.cur_url"}},"save_as":"page_title","transitions":[{"next":"APPEND_ENTRY"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":null,"attempts":false,"kind":"node","target":"APPEND_ENTRY"}],"build_error":null},{"id":"APPEND_ENTRY","action_type":"function","written":{"id":"APPEND_ENTRY","action_type":"function","action_parameters":{"function_name":"render_template_to_param","function_parameters":{"param_name":"digest_entries","template_path":"documentation-digest-entry.tmpl","mode":"append","separator":"\n\n"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"POP_WORK"},{"fail":"entry_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"POP_WORK"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"entry_not_written"}],"build_error":null},{"id":"COMPOSE","action_type":"llm","written":{"id":"COMPOSE","action_type":"llm","action_parameters":{"provider":"worker","prompt":"You are the editor of a collection of information gathered from documentation pages for this goal: ${param.goal}\n\nBelow are its entries in Markdown, one page each, with a heading, the collected text and its source line. An entry reading \"This page could not be read.\" marks a page that could not be read, and one reading \"This page holds nothing for the goal.\" a page left out.\n\nEntries:\n${param.digest_entries}\n\nWrite a title of at most ten words naming what the entries cover, in your own words and not in the goal's wording, and an opening paragraph of about 60 words on what the entries report. Add nothing the entries do not say. Answer as a JSON object with exactly two members: \"digest_title\", the title as plain text without a leading \"#\", and \"digest_intro\", the paragraph as plain prose. Answer with the JSON object alone, without a preamble and without code fences.","answer":[{"name":"digest_title","type":"str","description":"The title of the digest, as plain text"},{"name":"digest_intro","type":"str","description":"The opening paragraph of the digest, about 60 words"}],"format":"json","record":true},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"WRITE_MARKDOWN"},{"errors":["transient","rate_limited","timeout","llm_answer_invalid"],"next":"COMPOSE","attempts":true},{"errors":["context_overflow"],"fail":"entries_too_large"},{"fail":"digest_unavailable"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"WRITE_MARKDOWN"},{"origin":"transitions[1]","guard":"errors:transient,rate_limited,timeout,llm_answer_invalid","attempts":true,"kind":"node","target":"COMPOSE"},{"origin":"transitions[2]","guard":"errors:context_overflow","attempts":false,"kind":"fail","target":"entries_too_large"},{"origin":"transitions[3]","guard":null,"attempts":false,"kind":"fail","target":"digest_unavailable"}],"build_error":null},{"id":"WRITE_MARKDOWN","action_type":"function","written":{"id":"WRITE_MARKDOWN","action_type":"function","action_parameters":{"function_name":"render_template_to_artifact","function_parameters":{"artifact_name":"digest_md","template_path":"documentation-digest.tmpl","artifact_path":"digest/digest.md","artifact_description":"The digest as Markdown: the title and opening by the model, the entries by the engine"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"next":"WRITE_PDF"},{"fail":"digest_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"node","target":"WRITE_PDF"},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"digest_not_written"}],"build_error":null},{"id":"WRITE_PDF","action_type":"function","written":{"id":"WRITE_PDF","action_type":"function","action_parameters":{"function_name":"write_pdf_artifact","function_parameters":{"source_artifact_name":"digest_md","artifact_name":"digest_pdf","artifact_path":"digest/digest.pdf","artifact_description":"The digest as PDF"}},"save_as":null,"transitions":[{"guard":{"no_error":true},"stop":true},{"fail":"digest_pdf_not_written"}],"validators":null,"max_attempts":3,"max_visits":null},"effective":[{"origin":"transitions[0]","guard":"no_error","attempts":false,"kind":"end","target":null},{"origin":"transitions[1]","guard":null,"attempts":false,"kind":"fail","target":"digest_pdf_not_written"}],"build_error":null}]},"path":[{"record_id":"beca84d6cf7749bfb5ac4d85e8cce88c","timestamp":"2026-11-29T15:05:33.095705+00:00","node_id":"INIT_QUEUE","visit":1,"attempt":1,"action":"function","function":"init_deque_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"INIT_ITEMS"},"writes":[{"name":"page_queue","codec":"collections.deque","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"225a6dbdd0d9430a9d5f34e0b7edbec2","timestamp":"2026-11-29T15:05:33.096542+00:00","node_id":"INIT_ITEMS","visit":1,"attempt":1,"action":"function","function":"init_list_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"INIT_URLS"},"writes":[{"name":"page_items","codec":"builtins.list","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"0d219014745e4dae893a2510a43a7a85","timestamp":"2026-11-29T15:05:33.097375+00:00","node_id":"INIT_URLS","visit":1,"attempt":1,"action":"function","function":"init_list_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"INIT_ENTRIES"},"writes":[{"name":"page_urls","codec":"builtins.list","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8f33dbd3784a4793a195d3767e15c0cd","timestamp":"2026-11-29T15:05:33.098221+00:00","node_id":"INIT_ENTRIES","visit":1,"attempt":1,"action":"function","function":"render_template_to_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"POP_PAGE"},"writes":[{"name":"digest_entries","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"5912772deb8249f989a50166b23071b0","timestamp":"2026-11-29T15:05:33.099162+00:00","node_id":"POP_PAGE","visit":1,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"FETCH"},"writes":[{"name":"page_queue","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_url","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"57800ee62649463bb3ac1f6f2d637f15","timestamp":"2026-11-29T15:05:34.049092+00:00","node_id":"FETCH","visit":1,"attempt":1,"action":"function","function":"fetch_url_to_artifact","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"READ_SECTIONS"},"writes":[],"artifacts":["page_html"],"details":{},"taken_origin":"transitions[0]"},{"record_id":"78867922ebfc4f3c95e2c7be82f5b2ae","timestamp":"2026-11-29T15:05:34.191805+00:00","node_id":"READ_SECTIONS","visit":1,"attempt":1,"action":"function","function":"html_sections_to_params","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"INIT_CHOSEN"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"SET"},{"name":"sec_texts","codec":"collections.deque","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"54aa7916432e4139b14ab73127446ba0","timestamp":"2026-11-29T15:05:34.193137+00:00","node_id":"INIT_CHOSEN","visit":1,"attempt":1,"action":"function","function":"init_list_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"INIT_CHOSEN_TEXTS"},"writes":[{"name":"chosen","codec":"builtins.list","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"e76be392aee7482b988cf5fe55053eda","timestamp":"2026-11-29T15:05:34.194071+00:00","node_id":"INIT_CHOSEN_TEXTS","visit":1,"attempt":1,"action":"function","function":"init_list_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"chosen_texts","codec":"builtins.list","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8d04486ff78f434cbbad9a6c72e4a952","timestamp":"2026-11-29T15:05:34.195109+00:00","node_id":"POP_NUM","visit":1,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_SEC"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_num","codec":"builtins.int","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"0b2de2e8ba16450e88b8410ca64489af","timestamp":"2026-11-29T15:05:34.286623+00:00","node_id":"POP_SEC","visit":1,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"SEC_FITS"},"writes":[{"name":"sec_texts","codec":"collections.deque","mode":"POP_LEFT"},{"name":"sec_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"2ddede51c9b34e58ab635adb1aba9742","timestamp":"2026-11-29T15:05:34.288857+00:00","node_id":"SEC_FITS","visit":1,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"JUDGE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"45aa0b3ddced45d0bbf0697f8a50d055","timestamp":"2026-11-29T15:05:42.602172+00:00","node_id":"JUDGE","visit":1,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true},{"name":"starts_with:yes","passed":false},{"name":"starts_with:Yes","passed":false},{"name":"starts_with:YES","passed":false},{"name":"any_of","passed":false},{"name":"all_of","passed":false},{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"verdict","codec":"builtins.str","mode":"SET"}],"artifacts":["JUDGE.prompt.1.1","JUDGE.reply.1.1"],"details":{"constraint_applied":"none","constraint_requested":"none","model":"qwen3:4b-instruct-2507-q8_0","model_answered":"qwen3:4b-instruct-2507-q8_0","model_requested":"qwen3:4b-instruct-2507-q8_0","provider":"judge","status":"answered","usage":{"completion_tokens":2,"prompt_tokens":191}},"taken_origin":"transitions[1]"},{"record_id":"9bc90bc2f8884af2b7392e0c84d5f083","timestamp":"2026-11-29T15:05:42.621301+00:00","node_id":"POP_NUM","visit":2,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_SEC"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_num","codec":"builtins.int","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"188371bd26eb455db59ebbc6af38d1eb","timestamp":"2026-11-29T15:05:42.622820+00:00","node_id":"POP_SEC","visit":2,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"SEC_FITS"},"writes":[{"name":"sec_texts","codec":"collections.deque","mode":"POP_LEFT"},{"name":"sec_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"2dba45d12e9748cb8570247e9d1d6bd4","timestamp":"2026-11-29T15:05:42.623944+00:00","node_id":"SEC_FITS","visit":2,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"JUDGE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"be1ad4286fce4ae28acab33d70efa284","timestamp":"2026-11-29T15:05:43.375992+00:00","node_id":"JUDGE","visit":2,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true},{"name":"starts_with:yes","passed":true},{"name":"any_of","passed":true},{"name":"all_of","passed":true}],"transition":{"kind":"node","target":"ADD_NUM"},"writes":[{"name":"verdict","codec":"builtins.str","mode":"SET"}],"artifacts":["JUDGE.prompt.2.1","JUDGE.reply.2.1"],"details":{"constraint_applied":"none","constraint_requested":"none","model":"qwen3:4b-instruct-2507-q8_0","model_answered":"qwen3:4b-instruct-2507-q8_0","model_requested":"qwen3:4b-instruct-2507-q8_0","provider":"judge","status":"answered","usage":{"completion_tokens":2,"prompt_tokens":756}},"taken_origin":"transitions[0]"},{"record_id":"1e667d27cb4d4f66939887be0dfde457","timestamp":"2026-11-29T15:05:43.377198+00:00","node_id":"ADD_NUM","visit":1,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"ADD_TEXT"},"writes":[{"name":"chosen","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"0a5aa9acccc84df68eed53c492da7d21","timestamp":"2026-11-29T15:05:43.378265+00:00","node_id":"ADD_TEXT","visit":1,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"chosen_texts","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"b844ad8114b24e0f972a25f141ee5277","timestamp":"2026-11-29T15:05:43.379347+00:00","node_id":"POP_NUM","visit":3,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_SEC"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_num","codec":"builtins.int","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"a5315881964b47209e61fca05addff7e","timestamp":"2026-11-29T15:05:43.380514+00:00","node_id":"POP_SEC","visit":3,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"SEC_FITS"},"writes":[{"name":"sec_texts","codec":"collections.deque","mode":"POP_LEFT"},{"name":"sec_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"0b915825e2104d01b13c3fbe17f7cedd","timestamp":"2026-11-29T15:05:43.387288+00:00","node_id":"SEC_FITS","visit":3,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"JUDGE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8991738dfd4141158e7356e2902f0ed4","timestamp":"2026-11-29T15:05:43.901562+00:00","node_id":"JUDGE","visit":3,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true},{"name":"starts_with:yes","passed":false},{"name":"starts_with:Yes","passed":false},{"name":"starts_with:YES","passed":false},{"name":"any_of","passed":false},{"name":"all_of","passed":false},{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"verdict","codec":"builtins.str","mode":"SET"}],"artifacts":["JUDGE.prompt.3.1","JUDGE.reply.3.1"],"details":{"constraint_applied":"none","constraint_requested":"none","model":"qwen3:4b-instruct-2507-q8_0","model_answered":"qwen3:4b-instruct-2507-q8_0","model_requested":"qwen3:4b-instruct-2507-q8_0","provider":"judge","status":"answered","usage":{"completion_tokens":2,"prompt_tokens":174}},"taken_origin":"transitions[1]"},{"record_id":"caf958eec8f1425e9d99682b2b898aac","timestamp":"2026-11-29T15:05:43.902851+00:00","node_id":"POP_NUM","visit":4,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":true}],"transition":{"kind":"node","target":"END_PAGE"},"writes":[{"name":"cur_num","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"21905afcbf6d4048860928b8896acd83","timestamp":"2026-11-29T15:05:43.904061+00:00","node_id":"END_PAGE","visit":1,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"equals:[]","passed":false}],"transition":{"kind":"node","target":"SECTIONS"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"16b8e47d2bbb469b809e151cb3674c07","timestamp":"2026-11-29T15:05:43.908436+00:00","node_id":"SECTIONS","visit":1,"attempt":1,"action":"function","function":"html_sections_to_artifact","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"READ_TEXT"},"writes":[],"artifacts":["page_text"],"details":{},"taken_origin":"transitions[0]"},{"record_id":"d471c7c3decb475ba909103cc2feb2a7","timestamp":"2026-11-29T15:05:43.909688+00:00","node_id":"READ_TEXT","visit":1,"attempt":1,"action":"function","function":"read_text_file","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"STASH_TEXT"},"writes":[{"name":"page_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"db92f6da75fd4dc09ce19d0ad5bf209e","timestamp":"2026-11-29T15:05:43.910940+00:00","node_id":"STASH_TEXT","visit":1,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"STASH_URL"},"writes":[{"name":"page_items","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"c2ebeabe93004db6855fd665a0ed9267","timestamp":"2026-11-29T15:05:43.912092+00:00","node_id":"STASH_URL","visit":1,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_PAGE"},"writes":[{"name":"page_urls","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"1f46927fd4c44d19a96dbe747c852d95","timestamp":"2026-11-29T15:05:43.913278+00:00","node_id":"POP_PAGE","visit":2,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"FETCH"},"writes":[{"name":"page_queue","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_url","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"e4e12a55d1ac432daa0bccecbf2648c2","timestamp":"2026-11-29T15:05:44.412940+00:00","node_id":"FETCH","visit":2,"attempt":1,"action":"function","function":"fetch_url_to_artifact","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"READ_SECTIONS"},"writes":[],"artifacts":["page_html"],"details":{},"taken_origin":"transitions[0]"},{"record_id":"91ede807bdce4d44ae51190436eb9edc","timestamp":"2026-11-29T15:05:44.417837+00:00","node_id":"READ_SECTIONS","visit":2,"attempt":1,"action":"function","function":"html_sections_to_params","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"INIT_CHOSEN"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"SET"},{"name":"sec_texts","codec":"collections.deque","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"e9d6e228b2f14f34a5d0d40bd1b5e351","timestamp":"2026-11-29T15:05:44.419255+00:00","node_id":"INIT_CHOSEN","visit":2,"attempt":1,"action":"function","function":"init_list_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"INIT_CHOSEN_TEXTS"},"writes":[{"name":"chosen","codec":"builtins.list","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"888d0009bf684cdb8344fdc206bf79dd","timestamp":"2026-11-29T15:05:44.420559+00:00","node_id":"INIT_CHOSEN_TEXTS","visit":2,"attempt":1,"action":"function","function":"init_list_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"chosen_texts","codec":"builtins.list","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"6f11640580a64776993d7fa1d4312ebc","timestamp":"2026-11-29T15:05:44.421838+00:00","node_id":"POP_NUM","visit":5,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_SEC"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_num","codec":"builtins.int","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"9942f74c04b94dc4bd1e04058877efc0","timestamp":"2026-11-29T15:05:44.423262+00:00","node_id":"POP_SEC","visit":4,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"SEC_FITS"},"writes":[{"name":"sec_texts","codec":"collections.deque","mode":"POP_LEFT"},{"name":"sec_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"efd93b6c13dd44f487652e4ddc405bb4","timestamp":"2026-11-29T15:05:44.424541+00:00","node_id":"SEC_FITS","visit":4,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"JUDGE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"213ecdda13f74441b34cbe171cc6d836","timestamp":"2026-11-29T15:05:44.857776+00:00","node_id":"JUDGE","visit":4,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true},{"name":"starts_with:yes","passed":false},{"name":"starts_with:Yes","passed":false},{"name":"starts_with:YES","passed":false},{"name":"any_of","passed":false},{"name":"all_of","passed":false},{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"verdict","codec":"builtins.str","mode":"SET"}],"artifacts":["JUDGE.prompt.4.1","JUDGE.reply.4.1"],"details":{"constraint_applied":"none","constraint_requested":"none","model":"qwen3:4b-instruct-2507-q8_0","model_answered":"qwen3:4b-instruct-2507-q8_0","model_requested":"qwen3:4b-instruct-2507-q8_0","provider":"judge","status":"answered","usage":{"completion_tokens":2,"prompt_tokens":146}},"taken_origin":"transitions[1]"},{"record_id":"a1345d12d08b4f16967249c182686dbc","timestamp":"2026-11-29T15:05:44.859245+00:00","node_id":"POP_NUM","visit":6,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_SEC"},"writes":[{"name":"sec_numbers","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_num","codec":"builtins.int","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"1dc89bbc073742bda948198c574a77b3","timestamp":"2026-11-29T15:05:44.860467+00:00","node_id":"POP_SEC","visit":5,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"SEC_FITS"},"writes":[{"name":"sec_texts","codec":"collections.deque","mode":"POP_LEFT"},{"name":"sec_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"01431fa2542e4a90a8a362b48590a496","timestamp":"2026-11-29T15:05:44.861717+00:00","node_id":"SEC_FITS","visit":5,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"JUDGE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"e7077580238e4662bd39f56fc3799f33","timestamp":"2026-11-29T15:05:46.994723+00:00","node_id":"JUDGE","visit":5,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true},{"name":"starts_with:yes","passed":true},{"name":"any_of","passed":true},{"name":"all_of","passed":true}],"transition":{"kind":"node","target":"ADD_NUM"},"writes":[{"name":"verdict","codec":"builtins.str","mode":"SET"}],"artifacts":["JUDGE.prompt.5.1","JUDGE.reply.5.1"],"details":{"constraint_applied":"none","constraint_requested":"none","model":"qwen3:4b-instruct-2507-q8_0","model_answered":"qwen3:4b-instruct-2507-q8_0","model_requested":"qwen3:4b-instruct-2507-q8_0","provider":"judge","status":"answered","usage":{"completion_tokens":2,"prompt_tokens":3428}},"taken_origin":"transitions[0]"},{"record_id":"92fc59cca3e64d9ba8508fc2eab26578","timestamp":"2026-11-29T15:05:46.996068+00:00","node_id":"ADD_NUM","visit":2,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"ADD_TEXT"},"writes":[{"name":"chosen","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8a5f2d08bcf34d13bf3a50ae3a193e71","timestamp":"2026-11-29T15:05:47.024736+00:00","node_id":"ADD_TEXT","visit":2,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_NUM"},"writes":[{"name":"chosen_texts","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"a346c50aede841d49faf3b0358adca4e","timestamp":"2026-11-29T15:05:47.026525+00:00","node_id":"POP_NUM","visit":7,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":true}],"transition":{"kind":"node","target":"END_PAGE"},"writes":[{"name":"cur_num","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"5281b0ab12c94ce7bd0915e251f04ebd","timestamp":"2026-11-29T15:05:47.027921+00:00","node_id":"END_PAGE","visit":2,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"equals:[]","passed":false}],"transition":{"kind":"node","target":"SECTIONS"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"6ecff594e60344fba769e7ce285b0ec1","timestamp":"2026-11-29T15:05:47.032204+00:00","node_id":"SECTIONS","visit":2,"attempt":1,"action":"function","function":"html_sections_to_artifact","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"READ_TEXT"},"writes":[],"artifacts":["page_text"],"details":{},"taken_origin":"transitions[0]"},{"record_id":"93807014e6f14260bacd65bea0169e5e","timestamp":"2026-11-29T15:05:47.033752+00:00","node_id":"READ_TEXT","visit":2,"attempt":1,"action":"function","function":"read_text_file","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"STASH_TEXT"},"writes":[{"name":"page_text","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"a42969b0769f4eb1b99c7e9accb06698","timestamp":"2026-11-29T15:05:47.053472+00:00","node_id":"STASH_TEXT","visit":2,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"STASH_URL"},"writes":[{"name":"page_items","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"19e8fdbeec6c4cdb9d6f84cf08198436","timestamp":"2026-11-29T15:05:47.055275+00:00","node_id":"STASH_URL","visit":2,"attempt":1,"action":"function","function":"append_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_PAGE"},"writes":[{"name":"page_urls","codec":"builtins.list","mode":"APPEND"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"b76500b19b994e99b102f8fe32a47315","timestamp":"2026-11-29T15:05:47.056734+00:00","node_id":"POP_PAGE","visit":3,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":true}],"transition":{"kind":"node","target":"INIT_WORK_ITEMS"},"writes":[{"name":"cur_url","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8dce3c58b4a9497c8d175fb27a600b27","timestamp":"2026-11-29T15:05:47.058277+00:00","node_id":"INIT_WORK_ITEMS","visit":1,"attempt":1,"action":"function","function":"init_deque_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"INIT_WORK_URLS"},"writes":[{"name":"work_items","codec":"collections.deque","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"2cea778c01624bc1bee5239fe27ca27f","timestamp":"2026-11-29T15:05:47.068713+00:00","node_id":"INIT_WORK_URLS","visit":1,"attempt":1,"action":"function","function":"init_deque_param","status":"completed","error_code":null,"guards":[],"transition":{"kind":"node","target":"POP_WORK"},"writes":[{"name":"work_urls","codec":"collections.deque","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8bd11ceaefe74902a4e180970afc5701","timestamp":"2026-11-29T15:05:47.070464+00:00","node_id":"POP_WORK","visit":1,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_ITEM"},"writes":[{"name":"work_urls","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_url","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"534ef79a0b4f413b9acbc17d4f8704a7","timestamp":"2026-11-29T15:05:47.072017+00:00","node_id":"POP_ITEM","visit":1,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"CHECK_ITEM"},"writes":[{"name":"work_items","codec":"collections.deque","mode":"POP_LEFT"},{"name":"page_item","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"e525b343d4e847cdaf68304430c02832","timestamp":"2026-11-29T15:05:47.084791+00:00","node_id":"CHECK_ITEM","visit":1,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"equals:(page not read)","passed":false},{"name":"equals:(nothing for the goal)","passed":false}],"transition":{"kind":"node","target":"FITS"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[2]"},{"record_id":"ec015cebb8ed438fb66b41d42773e510","timestamp":"2026-11-29T15:05:47.086609+00:00","node_id":"FITS","visit":1,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"SUMMARIZE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"79b23e7dd6bc4a24bf575b839836206a","timestamp":"2026-11-29T15:06:15.154646+00:00","node_id":"SUMMARIZE","visit":1,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"APPEND_ENTRY"},"writes":[{"name":"page_title","codec":"builtins.str","mode":"SET"},{"name":"page_summary","codec":"builtins.str","mode":"SET"}],"artifacts":["SUMMARIZE.prompt.1.1","SUMMARIZE.schema.1.1","SUMMARIZE.reply.1.1"],"details":{"constraint_applied":"schema","constraint_requested":"schema","model":"gemma4:31b","model_answered":"gemma4:31b","model_requested":"gemma4:31b","provider":"worker","status":"answered","usage":{"completion_tokens":318,"prompt_tokens":898}},"taken_origin":"transitions[0]"},{"record_id":"7757834e17f148179fb45efe4009921b","timestamp":"2026-11-29T15:06:15.156503+00:00","node_id":"APPEND_ENTRY","visit":1,"attempt":1,"action":"function","function":"render_template_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_WORK"},"writes":[{"name":"digest_entries","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"88548c93c20d4e3ba8a98cced520e480","timestamp":"2026-11-29T15:06:15.158191+00:00","node_id":"POP_WORK","visit":2,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"POP_ITEM"},"writes":[{"name":"work_urls","codec":"collections.deque","mode":"POP_LEFT"},{"name":"cur_url","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"73720089cc494f85ba530fd6f5e036bd","timestamp":"2026-11-29T15:06:15.159756+00:00","node_id":"POP_ITEM","visit":2,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":false}],"transition":{"kind":"node","target":"CHECK_ITEM"},"writes":[{"name":"work_items","codec":"collections.deque","mode":"POP_LEFT"},{"name":"page_item","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[1]"},{"record_id":"e3fe278a31c3418cbf747925969866b0","timestamp":"2026-11-29T15:06:15.161415+00:00","node_id":"CHECK_ITEM","visit":2,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"equals:(page not read)","passed":false},{"name":"equals:(nothing for the goal)","passed":false}],"transition":{"kind":"node","target":"FITS"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[2]"},{"record_id":"de5b2a484b144705b175c417daaea15a","timestamp":"2026-11-29T15:06:15.163013+00:00","node_id":"FITS","visit":2,"attempt":1,"action":"function","function":"echo_value","status":"completed","error_code":null,"guards":[{"name":"is_text_length_at_most","passed":true}],"transition":{"kind":"node","target":"SUMMARIZE"},"writes":[],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"e1bda89308e942979481a2102faf85d5","timestamp":"2026-11-29T15:06:34.854827+00:00","node_id":"SUMMARIZE","visit":2,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"APPEND_ENTRY"},"writes":[{"name":"page_title","codec":"builtins.str","mode":"SET"},{"name":"page_summary","codec":"builtins.str","mode":"SET"}],"artifacts":["SUMMARIZE.prompt.2.1","SUMMARIZE.schema.2.1","SUMMARIZE.reply.2.1"],"details":{"constraint_applied":"schema","constraint_requested":"schema","model":"gemma4:31b","model_answered":"gemma4:31b","model_requested":"gemma4:31b","provider":"worker","status":"answered","usage":{"completion_tokens":334,"prompt_tokens":3766}},"taken_origin":"transitions[0]"},{"record_id":"72908334fa6a484ab3691fb205884ea6","timestamp":"2026-11-29T15:06:34.856745+00:00","node_id":"APPEND_ENTRY","visit":2,"attempt":1,"action":"function","function":"render_template_to_param","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"POP_WORK"},"writes":[{"name":"digest_entries","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"13845472663c4306a2dea7dce966fe0e","timestamp":"2026-11-29T15:06:34.858390+00:00","node_id":"POP_WORK","visit":3,"attempt":1,"action":"function","function":"set_param_from_deque","status":"completed","error_code":null,"guards":[{"name":"equals:empty","passed":true}],"transition":{"kind":"node","target":"COMPOSE"},"writes":[{"name":"cur_url","codec":"builtins.str","mode":"SET"}],"artifacts":[],"details":{},"taken_origin":"transitions[0]"},{"record_id":"8413f48786984ff1bd6a735698b42215","timestamp":"2026-11-29T15:06:40.739491+00:00","node_id":"COMPOSE","visit":1,"attempt":1,"action":"llm","function":null,"status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"WRITE_MARKDOWN"},"writes":[{"name":"digest_title","codec":"builtins.str","mode":"SET"},{"name":"digest_intro","codec":"builtins.str","mode":"SET"}],"artifacts":["COMPOSE.prompt.1.1","COMPOSE.schema.1.1","COMPOSE.reply.1.1"],"details":{"constraint_applied":"schema","constraint_requested":"schema","model":"gemma4:31b","model_answered":"gemma4:31b","model_requested":"gemma4:31b","provider":"worker","status":"answered","usage":{"completion_tokens":100,"prompt_tokens":898}},"taken_origin":"transitions[0]"},{"record_id":"7d69697473f44c2983e97e39070e6f09","timestamp":"2026-11-29T15:06:40.741762+00:00","node_id":"WRITE_MARKDOWN","visit":1,"attempt":1,"action":"function","function":"render_template_to_artifact","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"node","target":"WRITE_PDF"},"writes":[],"artifacts":["digest_md"],"details":{},"taken_origin":"transitions[0]"},{"record_id":"a8f3ae75adef4527a1ad6167213003de","timestamp":"2026-11-29T15:06:40.785465+00:00","node_id":"WRITE_PDF","visit":1,"attempt":1,"action":"function","function":"write_pdf_artifact","status":"completed","error_code":null,"guards":[{"name":"no_error","passed":true}],"transition":{"kind":"end","target":null},"writes":[],"artifacts":["digest_pdf"],"details":{},"taken_origin":"transitions[0]"}],"parameters":[{"name":"chosen","codec":"builtins.list","source_node":"INIT_CHOSEN","is_input":false,"value":"[1]","cut":false,"length":3},{"name":"chosen_texts","codec":"builtins.list","source_node":"INIT_CHOSEN_TEXTS","is_input":false,"value":"[\"Limits In SQLite\\n\\n\\\"Limits\\\" in the context of this article means sizes or quantities that can not be exceeded. We are concerned with things like the maximu","cut":true,"length":15269},{"name":"cur_num","codec":"builtins.str","source_node":"POP_NUM","is_input":false,"value":"empty","cut":false,"length":5},{"name":"cur_url","codec":"builtins.str","source_node":"POP_PAGE","is_input":false,"value":"empty","cut":false,"length":5},{"name":"digest_entries","codec":"builtins.str","source_node":"INIT_ENTRIES","is_input":false,"value":"## PostgreSQL Hard Limits\n\nPostgreSQL enforces several hard limits, though practical constraints like disk space or performance may apply sooner. Database size ","cut":true,"length":2545},{"name":"digest_intro","codec":"builtins.str","source_node":"COMPOSE","is_input":false,"value":"These entries detail the maximum sizes and counts enforced by PostgreSQL and SQLite. They cover constraints on database and table sizes, column and row counts, ","cut":true,"length":390},{"name":"digest_title","codec":"builtins.str","source_node":"COMPOSE","is_input":false,"value":"Hard Limits and Quotas for PostgreSQL and SQLite","cut":false,"length":48},{"name":"goal","codec":"builtins.str","source_node":"INIT_QUEUE","is_input":true,"value":"Limits and quotas: the maximum sizes and counts a database enforces and what happens when one is exceeded","cut":false,"length":105},{"name":"page_item","codec":"builtins.str","source_node":"POP_ITEM","is_input":false,"value":"Limits In SQLite\n\n\"Limits\" in the context of this article means sizes or quantities that can not be exceeded. We are concerned with things like the maximum numb","cut":true,"length":15100},{"name":"page_items","codec":"builtins.list","source_node":"INIT_ITEMS","is_input":false,"value":"[\"Appendix K. PostgreSQL Limits\\n\\nTable K.1 describes various hard limits of PostgreSQL. However, practical limits, such as performance limitations or availabl","cut":true,"length":18062},{"name":"page_queue","codec":"collections.deque","source_node":"INIT_QUEUE","is_input":false,"value":"deque([])","cut":false,"length":9},{"name":"page_summary","codec":"builtins.str","source_node":"SUMMARIZE","is_input":false,"value":"SQLite enforces various size and count limits, many of which are configurable at compile-time via macros or at run-time using the sqlite3_limit() interface. Def","cut":true,"length":1150},{"name":"page_text","codec":"builtins.str","source_node":"READ_TEXT","is_input":false,"value":"Limits In SQLite\n\n\"Limits\" in the context of this article means sizes or quantities that can not be exceeded. We are concerned with things like the maximum numb","cut":true,"length":15100},{"name":"page_title","codec":"builtins.str","source_node":"SUMMARIZE","is_input":false,"value":"SQLite Database Limits and Customization","cut":false,"length":40},{"name":"page_urls","codec":"builtins.list","source_node":"INIT_URLS","is_input":false,"value":"[\"https://www.postgresql.org/docs/current/limits.html\",\"https://www.sqlite.org/limits.html\"]","cut":false,"length":92},{"name":"pages","codec":"builtins.list","source_node":"INIT_QUEUE","is_input":true,"value":"[\"https://www.postgresql.org/docs/current/limits.html\",\"https://www.sqlite.org/limits.html\"]","cut":false,"length":92},{"name":"sec_numbers","codec":"collections.deque","source_node":"READ_SECTIONS","is_input":false,"value":"deque([])","cut":false,"length":9},{"name":"sec_text","codec":"builtins.str","source_node":"POP_SEC","is_input":false,"value":"Limits In SQLite\n\n\"Limits\" in the context of this article means sizes or quantities that can not be exceeded. We are concerned with things like the maximum numb","cut":true,"length":15099},{"name":"sec_texts","codec":"collections.deque","source_node":"READ_SECTIONS","is_input":false,"value":"deque([])","cut":false,"length":9},{"name":"verdict","codec":"builtins.str","source_node":"JUDGE","is_input":false,"value":"yes","cut":false,"length":3},{"name":"work_items","codec":"collections.deque","source_node":"INIT_WORK_ITEMS","is_input":false,"value":"deque([])","cut":false,"length":9},{"name":"work_urls","codec":"collections.deque","source_node":"INIT_WORK_URLS","is_input":false,"value":"deque([])","cut":false,"length":9}],"artifacts":[{"name":"COMPOSE.prompt.1.1","path":"llm/COMPOSE.prompt.1.1.txt","description":"The prompt of the model call in node COMPOSE","deliverable":false},{"name":"COMPOSE.reply.1.1","path":"llm/COMPOSE.reply.1.1.txt","description":"The reply of the model call in node COMPOSE","deliverable":false},{"name":"COMPOSE.schema.1.1","path":"llm/COMPOSE.schema.1.1.json","description":"The schema of the model call in node COMPOSE","deliverable":false},{"name":"JUDGE.prompt.1.1","path":"llm/JUDGE.prompt.1.1.txt","description":"The prompt of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.prompt.2.1","path":"llm/JUDGE.prompt.2.1.txt","description":"The prompt of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.prompt.3.1","path":"llm/JUDGE.prompt.3.1.txt","description":"The prompt of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.prompt.4.1","path":"llm/JUDGE.prompt.4.1.txt","description":"The prompt of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.prompt.5.1","path":"llm/JUDGE.prompt.5.1.txt","description":"The prompt of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.reply.1.1","path":"llm/JUDGE.reply.1.1.txt","description":"The reply of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.reply.2.1","path":"llm/JUDGE.reply.2.1.txt","description":"The reply of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.reply.3.1","path":"llm/JUDGE.reply.3.1.txt","description":"The reply of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.reply.4.1","path":"llm/JUDGE.reply.4.1.txt","description":"The reply of the model call in node JUDGE","deliverable":false},{"name":"JUDGE.reply.5.1","path":"llm/JUDGE.reply.5.1.txt","description":"The reply of the model call in node JUDGE","deliverable":false},{"name":"SUMMARIZE.prompt.1.1","path":"llm/SUMMARIZE.prompt.1.1.txt","description":"The prompt of the model call in node SUMMARIZE","deliverable":false},{"name":"SUMMARIZE.prompt.2.1","path":"llm/SUMMARIZE.prompt.2.1.txt","description":"The prompt of the model call in node SUMMARIZE","deliverable":false},{"name":"SUMMARIZE.reply.1.1","path":"llm/SUMMARIZE.reply.1.1.txt","description":"The reply of the model call in node SUMMARIZE","deliverable":false},{"name":"SUMMARIZE.reply.2.1","path":"llm/SUMMARIZE.reply.2.1.txt","description":"The reply of the model call in node SUMMARIZE","deliverable":false},{"name":"SUMMARIZE.schema.1.1","path":"llm/SUMMARIZE.schema.1.1.json","description":"The schema of the model call in node SUMMARIZE","deliverable":false},{"name":"SUMMARIZE.schema.2.1","path":"llm/SUMMARIZE.schema.2.1.json","description":"The schema of the model call in node SUMMARIZE","deliverable":false},{"name":"digest_md","path":"digest/digest.md","description":"The digest as Markdown: the title and opening by the model, the entries by the engine","deliverable":true},{"name":"digest_pdf","path":"digest/digest.pdf","description":"The digest as PDF","deliverable":true},{"name":"page_html","path":"work/page.html","description":"Body of 'https://www.sqlite.org/limits.html'","deliverable":false},{"name":"page_text","path":"work/page.txt","description":"Sections 1 of 'body' in artifact 'page_html'","deliverable":false}],"journal":[{"timestamp":"2026-11-29T15:05:33.070145+00:00","code":"session_created","actor":"operator","event_id":"24f7d171018a495ab1cca2d079262f32","details":{"flow_id":"documentation-digest-judged","node_id":"INIT_QUEUE","session_id":"1ce54487-ef5f-4d0b-84e4-b53f6643058d"}},{"timestamp":"2026-11-29T15:05:33.093138+00:00","code":"inputs_set","actor":"operator","event_id":"3e73e07c30f5431ebfd41d498985a7dc","details":{"codecs":{"goal":"builtins.str","pages":"builtins.list"},"names":["pages","goal"]}},{"timestamp":"2026-11-29T15:05:33.094134+00:00","code":"workflow_started","actor":"operator","event_id":"36f253f2d3f14f1da67577605139268f","details":{"node_id":"INIT_QUEUE","session_id":"1ce54487-ef5f-4d0b-84e4-b53f6643058d"}},{"timestamp":"2026-11-29T15:06:40.785586+00:00","code":"workflow_completed","actor":"engine","event_id":"512baeab404f47118794e75c2f9cc246","details":{"node_id":"WRITE_PDF","nodes_visited":69}},{"timestamp":"2026-11-29T15:06:40.789547+00:00","code":"artifacts_exported","actor":"engine","event_id":"7e5c2dfd52f54367ad5a2f13e97f4c74","details":{"destination":"/home/runner/work/_temp/digest-work/export","exported":{"digest_md":"/home/runner/work/_temp/digest-work/export/digest/digest.md","digest_pdf":"/home/runner/work/_temp/digest-work/export/digest/digest.pdf"}}}],"pending":null}</script>
+<script>
+(() => {
+  "use strict";
+  // The viewer of ADR 022. It presents the model the engine embedded beside it and computes no
+  // engine fact: transitions are built, values rendered and origins decided in Python.
+  const MODEL = JSON.parse(document.getElementById("report-data").textContent);
+  const app = document.getElementById("app");
+  let highlight = null;
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const nodeA = (id) => `node-${slug(id)}`;
+  const visitA = (r) => `visit-${slug(r.node_id)}-${r.visit}` + (r.attempt > 1 ? `-a${r.attempt}` : "");
+  const paramA = (n) => `param-${slug(n)}`;
+  const time = (ts) => ts ? ts.slice(11, 23) : "";
+  const ms = (a, b) => Math.round(new Date(b) - new Date(a));
+  const shortCodec = (c) => c.replace(/^builtins\./, "").replace(/^pathlib\._local\./, "pathlib.");
+
+  function endingText(m) {
+    const e = m.session.ending, n = m.session.nodes_visited;
+    const node = (id) => `<a class="mono" href="#${nodeA(id)}">${esc(id)}</a>`;
+    if (e.status === "completed") return `Completed at ${node(e.node_id)} after ${n} node visits.`;
+    if (e.status === "failed") return `Failed${e.node_id ? ` at ${node(e.node_id)}` : ""}${e.code ? ` under <code class="err">${esc(e.code)}</code>` : ""} after ${n} node visits.`;
+    if (m.pending && m.pending.kind === "question") return `Paused at ${node(e.node_id)}, waiting for an answer.`;
+    if (m.pending && m.pending.kind === "budget") return `Paused before ${node(e.node_id)}: the session budget of ${m.pending.max_nodes_visited} node visits is spent.`;
+    if (m.pending && m.pending.kind === "safety") return `Paused before ${node(e.node_id)}: the global safety cap of ${m.pending.hard_max_nodes_visited} node visits is reached.`;
+    if (m.pending && m.pending.kind === "interrupted") return `Interrupted at ${node(e.node_id)} after ${n} node visits: the run ended with no outcome recorded.`;
+    if (m.pending && m.pending.kind === "start") return `Not started yet: the run begins at ${node(m.pending.node_id)}.`;
+    return `${esc(e.status)} (${esc(e.event)}).`;
+  }
+
+  function guardChip(g) {
+    return `<span class="g ${g.passed ? "pass" : "fail"}" title="${esc(g.name)} ${g.passed ? "held" : "did not hold"}">${esc(g.name)}</span>`;
+  }
+  function targetHtml(t) {
+    if (t.kind === "node") return `<span class="to">→ <a href="#${nodeA(t.target)}">${esc(t.target)}</a></span>`;
+    if (t.kind === "end") return `<span class="to end">■ end</span>`;
+    if (t.kind === "fail") return `<span class="to fail">✕ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
+    return `<span class="to">${esc(t.kind)}</span>`;
+  }
+  function visitRow(r, i) {
+    const writes = (r.writes || []).map((w) => `<a href="#${paramA(w.name)}">${esc(w.name)}</a> <span title="${esc(w.codec)}">${esc(w.mode)}</span>`).join(", ");
+    const arts = (r.artifacts || []).map((a) => esc(typeof a === "string" ? a : a.name)).join(", ");
+    return `<div class="visit ${r.status === "failed" ? "failed" : ""} ${highlight === r.node_id ? "hl" : ""}" id="${visitA(r)}" data-node="${esc(r.node_id)}" data-seq="${i + 1}">
+      <span class="seq">${i + 1}</span>
+      <div class="who"><a class="node" href="#${nodeA(r.node_id)}">${esc(r.node_id)}</a>
+        <div class="ord">visit ${r.visit}${r.attempt > 1 ? ` · attempt ${r.attempt}` : ""} · <a href="#${visitA(r)}" title="Link to this visit">${time(r.timestamp)}</a></div></div>
+      <div class="what">
+        <span class="fn">${esc(r.function ? `${r.action}:${r.function}` : r.action)}</span>
+        ${r.error_code ? `<span class="err">${esc(r.error_code)}</span>` : ""}
+        ${(r.guards || []).map(guardChip).join("")}
+        ${targetHtml(r.transition)}
+        ${r.taken_origin ? `<span class="hint">${esc(r.taken_origin)}</span>` : ""}
+        ${writes ? `<span class="w">writes ${writes}</span>` : ""}
+        ${arts ? `<span class="w">artifact ${arts}</span>` : ""}
+      </div></div>`;
+  }
+
+  // Presentation only: group the path into passes of the first node that is visited again.
+  function segment(path) {
+    const seen = new Map();
+    let head = null;
+    for (const r of path) { if (seen.has(r.node_id)) { head = r.node_id; break; } seen.set(r.node_id, true); }
+    if (!head) return [{ type: "visits", items: path.map((r, i) => [r, i]) }];
+    const first = path.findIndex((r) => r.node_id === head);
+    const starts = path.map((r, i) => (r.node_id === head ? i : -1)).filter((i) => i >= 0);
+    const passes = starts.map((s, k) => path.slice(s, k + 1 < starts.length ? starts[k + 1] : path.length).map((r, j) => [r, s + j]));
+    const body = new Set(passes.slice(0, -1).flat().map(([r]) => r.node_id));
+    const last = passes[passes.length - 1];
+    let cut = last.findIndex(([r], j) => j > 0 && !body.has(r.node_id));
+    let after = [];
+    if (cut >= 0) { after = last.slice(cut); passes[passes.length - 1] = last.slice(0, cut); }
+    return [
+      { type: "visits", items: path.slice(0, first).map((r, i) => [r, i]) },
+      { type: "loop", head, passes, open: false },
+      { type: "visits", items: after },
+    ].filter((s) => s.type === "loop" || s.items.length);
+  }
+
+  function routeHtml(items) {
+    return items.map(([r], j) => {
+      const g = (r.guards || []).find((x) => x.passed);
+      return `${j ? '<span class="arr">→</span>' : ""}<span class="step ${highlight === r.node_id ? "hl" : ""}" title="${esc(g ? g.name : "")}">${esc(r.node_id)}</span>`;
+    }).join("") + (items.length && items[items.length - 1][0].transition.kind !== "node" ? "" : "");
+  }
+
+  function pathHtml(m, filter) {
+    const segs = segment(m.path);
+    const match = (r) => (!filter.node || r.node_id === filter.node) && (!filter.failed || r.status === "failed");
+    const filtering = filter.node || filter.failed;
+    const out = [];
+    for (const s of segs) {
+      if (s.type === "visits") { out.push(s.items.filter(([r]) => match(r)).map(([r, i]) => visitRow(r, i)).join("")); continue; }
+      const mixes = new Map();
+      s.passes.forEach((p) => { const k = p.map(([r]) => r.node_id).join(" → "); mixes.set(k, (mixes.get(k) || 0) + 1); });
+      const total = s.passes.reduce((a, p) => a + p.length, 0);
+      const open = filtering || state.openLoops.has(s.head) || (location.hash && s.passes.some((p) => p.some(([r]) => "#" + visitA(r) === location.hash)));
+      const passesHtml = s.passes.map((p, k) => {
+        const vis = p.filter(([r]) => match(r));
+        if (filtering && !vis.length) return "";
+        const key = `${s.head}:${k}`;
+        const popen = filtering || state.openPasses.has(key) || (location.hash && p.some(([r]) => "#" + visitA(r) === location.hash));
+        return `<div class="pass" data-open="${popen}">
+          <button class="pass-head" data-pass="${esc(key)}" aria-expanded="${popen}"><span class="seq">${p[0][1] + 1}</span>
+            <span class="route"><span class="label" style="margin-right:6px">pass ${k + 1}</span>${routeHtml(p)}</span></button>
+          <div class="pass-body" ${popen ? "" : "hidden"}>${vis.map(([r, i]) => visitRow(r, i)).join("")}</div></div>`;
+      }).join("");
+      out.push(`<div class="loop" data-open="${open}">
+        <button class="loop-head" data-loop="${esc(s.head)}" aria-expanded="${open}"><span class="chev">▸</span>
+          <span>Loop at <strong>${esc(s.head)}</strong> · ${s.passes.length} passes · ${total} visits</span>
+          <span class="mix">${[...mixes].map(([k, c]) => `<span>${c}× ${esc(k)}</span>`).join("<span>·</span>")}</span></button>
+        <div class="loop-body" ${open ? "" : "hidden"}>${passesHtml}</div></div>`);
+    }
+    if (m.pending && m.pending.kind === "budget") out.push(`<div class="cut-note">The run stopped here: the next visit would be <strong class="mono">${esc(m.pending.node_id)}</strong>, and the budget of ${m.pending.max_nodes_visited} visits is spent.</div>`);
+    if (m.pending && m.pending.kind === "interrupted") out.push(`<div class="cut-note">The run ended here with no outcome recorded; the state stands at <strong class="mono">${esc(m.pending.node_id)}</strong>.</div>`);
+    if (m.pending && m.pending.kind === "safety") out.push(`<div class="cut-note">The run stopped here: the next visit would be <strong class="mono">${esc(m.pending.node_id)}</strong>, and the global safety cap of ${m.pending.hard_max_nodes_visited} visits is reached.</div>`);
+    if (m.pending && m.pending.kind === "question") out.push(`<div class="cut-note">The run waits at <strong class="mono">${esc(m.pending.node_id)}</strong>. Its action has not run yet, so it has no visit.</div>`);
+    return out.join("");
+  }
+
+  function jsonHtml(obj, refs) {
+    const s = JSON.stringify(obj, null, 2);
+    return esc(s).replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?/g, (mm, str, colon) => {
+      if (colon) return `<span class="k">${str}</span>${colon}`;
+      const inner = str.slice(6, -6);
+      if (/^(param|output|artifact)\./.test(inner)) return `<span class="s">&quot;<span class="p">${inner}</span>&quot;</span>`;
+      return `<span class="s">${str}</span>`;
+    });
+  }
+  function tmplHtml(t) { return esc(t ?? "").replace(/\$\{([^}]+)\}/g, '<span class="ref">${$1}</span>'); }
+
+  function visitsByNode(m) {
+    const visits = new Map();
+    m.path.forEach((r) => { if (!visits.has(r.node_id)) visits.set(r.node_id, []); visits.get(r.node_id).push(r); });
+    return visits;
+  }
+  function guardCell(g) {
+    if (!g) return '<span class="hint">always</span>';
+    if (g.startsWith("errors:")) return `<span class="codes"><span class="hint">error is one of</span>${g.slice(7).split(",").map((c) => `<code>${esc(c)}</code>`).join("")}</span>`;
+    return esc(g);
+  }
+  function guardShort(g) {
+    if (!g) return "";
+    if (g.startsWith("errors:")) { const n = g.slice(7).split(",").length; return n === 1 ? g.slice(7) : `errors (${n})`; }
+    return g.length > 24 ? g.slice(0, 23) + "…" : g;
+  }
+  function nodeFunction(n) {
+    const ap = n.written.action_parameters || {};
+    if (ap.function_name) return ap.function_name;
+    if (ap.functions) return `${Object.keys(ap.functions).length} functions`;
+    return "";
+  }
+
+  function nodeCard(m, n, inDialog) {
+    const vs = visitsByNode(m).get(n.id) || [];
+    const counts = new Map();
+    vs.forEach((r) => counts.set(r.taken_origin, (counts.get(r.taken_origin) || 0) + 1));
+    const tags = [
+      n.id === m.definition.start_node_id ? '<span class="tag start">start</span>' : "",
+      m.pending && m.pending.node_id === n.id ? `<span class="tag pending">${m.pending.kind === "question" ? "run waits here" : "next node at the pause"}</span>` : "",
+      `<span class="tag">${esc(n.action_type)}</span>`,
+      vs.length ? `<span class="hint">${vs.length} visit${vs.length > 1 ? "s" : ""}</span>` : '<span class="hint">not visited</span>',
+    ].join("");
+    return `<article class="nodecard" ${inDialog ? "" : `id="print-${nodeA(n.id)}"`}>
+      <header><h3>${esc(n.id)}</h3>${tags}
+        <span style="margin-left:auto;display:flex;gap:6px">
+        ${vs.length ? `<button class="btn" data-hl="${esc(n.id)}" style="font-size:12px;padding:2px 8px">${highlight === n.id ? "Clear highlight" : "Highlight visits in path"}</button>` : ""}
+        ${inDialog ? '<button class="x" data-close aria-label="Close">Close</button>' : ""}</span></header>
+      <div class="views">
+        <div><span class="label">As written</span><pre class="json">${jsonHtml(n.written)}</pre></div>
+        <div><span class="label">As built · effective transitions in order</span>
+          ${n.build_error ? `<div class="build-err">The node does not build with the components loaded when this report was written: ${esc(n.build_error)}. ${n.effective.length ? "Its transitions are built without the action." : "Its transitions could not be built either; the view as written is all there is."}</div>` : ""}
+          ${n.effective.length ? `<table class="tr"><thead><tr><th>Origin</th><th>Guard</th><th>Target</th><th title="visits that took it">Taken</th></tr></thead><tbody>
+          ${n.effective.map((t) => `<tr><td>${esc(t.origin)}</td><td>${guardCell(t.guard)}${t.attempts ? ' <span class="hint">attempts</span>' : ""}</td><td>${targetHtml(t)}</td><td class="n">${counts.get(t.origin) || ""}</td></tr>`).join("")}
+          </tbody></table>` : `<p class="hint" style="margin:0">No transitions: a <code>${esc(n.action_type)}</code> node ends the workflow itself.</p>`}</div>
+      </div>
+      ${vs.length ? `<div class="visits-of"><span class="label" style="margin-right:4px">Visits</span>${vs.map((r) => `<a class="${r.status === "failed" ? "f" : ""}" href="#${visitA(r)}" title="${esc(r.status)}">${r.visit}${r.attempt > 1 ? "." + r.attempt : ""}</a>`).join("")}</div>` : ""}
+    </article>`;
+  }
+
+  function graphList(m) {
+    const visits = visitsByNode(m);
+    return `<div class="graph" aria-label="The graph as a list">${m.definition.nodes.map((n) => {
+      const c = (visits.get(n.id) || []).length;
+      return `<div class="row ${c ? "" : "unvisited"}"><span>${n.id === m.definition.start_node_id ? '<span class="start" title="start node">▶ </span>' : ""}<a class="node" href="#${nodeA(n.id)}">${esc(n.id)}</a>${n.build_error ? ' <span class="err" title="does not build now">✕ build</span>' : ""}</span>
+        <span class="cnt" title="visits">${c ? c + "×" : "—"}</span>
+        <span class="tgts">${n.effective.map((t) => `<span>${t.guard ? `<span class="hint">${esc(guardShort(t.guard))}</span> ` : ""}${targetHtml(t)}</span>`).join("")}</span></div>`;
+    }).join("")}</div>`;
+  }
+
+  // Presentation only: a layered drawing of the definition. Back edges (to a node still on the
+  // depth-first stack) run in lanes on the right; end and fail targets are small terminals.
+  function diagramSvg(m) {
+    const nodes = m.definition.nodes, byId = new Map(nodes.map((n) => [n.id, n]));
+    const visits = visitsByNode(m);
+    const taken = new Map();
+    m.path.forEach((r) => { const k = r.node_id + "|" + r.taken_origin; taken.set(k, (taken.get(k) || 0) + 1); });
+    const terms = new Map(), edges = [];
+    nodes.forEach((n) => n.effective.forEach((t) => {
+      let to = t.target;
+      if (t.kind !== "node") {
+        to = `~${t.kind}~${n.id}~${t.target || ""}`;
+        if (!terms.has(to)) terms.set(to, { id: to, kind: t.kind, code: t.target, parent: n.id });
+      }
+      edges.push({ from: n.id, to, guard: t.guard, count: taken.get(n.id + "|" + t.origin) || 0 });
+    }));
+    const out = new Map();
+    edges.forEach((e) => { if (!out.has(e.from)) out.set(e.from, []); out.get(e.from).push(e); });
+    const mark = new Map(), post = [];
+    const dfs = (u) => {
+      mark.set(u, 1);
+      for (const e of out.get(u) || []) {
+        if (e.from === e.to) { e.self = true; continue; }
+        const s = mark.get(e.to);
+        if (s === 1) e.back = true; else if (!s) dfs(e.to);
+      }
+      mark.set(u, 2); post.push(u);
+    };
+    dfs(m.definition.start_node_id);
+    nodes.forEach((n) => { if (!mark.has(n.id)) dfs(n.id); });
+    const rank = new Map();
+    post.slice().reverse().forEach((u) => {
+      if (!rank.has(u)) rank.set(u, 0);
+      for (const e of out.get(u) || []) if (!e.back && !e.self) rank.set(e.to, Math.max(rank.get(e.to) ?? 0, rank.get(u) + 1));
+    });
+    const NW = 196, NH = 50, TH = 26, GX = 30, GY = 66, PAD = 14;
+    const size = (id) => terms.has(id) ? { w: Math.max(64, 18 + 6.6 * (terms.get(id).kind === "end" ? 3 : (terms.get(id).code || "own code").length + 2)), h: TH } : { w: NW, h: NH };
+    const rows = [];
+    rank.forEach((r, id) => { (rows[r] = rows[r] || []).push(id); });
+    const defIdx = (id) => terms.has(id) ? nodes.findIndex((n) => n.id === terms.get(id).parent) + 0.5 : nodes.findIndex((n) => n.id === id);
+    const pos = new Map();
+    let maxW = 0;
+    rows.forEach((row, r) => {
+      const preds = (id) => edges.filter((e) => e.to === id && !e.back && !e.self && pos.has(e.from)).map((e) => pos.get(e.from).cx);
+      row.sort((a, b) => {
+        const pa = preds(a), pb = preds(b);
+        const ba = pa.length ? pa.reduce((x, y) => x + y) / pa.length : 0, bb = pb.length ? pb.reduce((x, y) => x + y) / pb.length : 0;
+        return ba - bb || defIdx(a) - defIdx(b);
+      });
+      let x = 0;
+      row.forEach((id) => { const s = size(id); pos.set(id, { x, w: s.w, h: s.h, r }); x += s.w + GX; });
+      row.width = x - GX; maxW = Math.max(maxW, row.width);
+    });
+    rows.forEach((row, r) => {
+      const off = (maxW - row.width) / 2;
+      row.forEach((id) => { const p = pos.get(id); p.x += off + PAD; p.y = PAD + r * (NH + GY) + (NH - p.h) / 2; p.cx = p.x + p.w / 2; p.cy = p.y + p.h / 2; });
+    });
+    const backs = edges.filter((e) => e.back);
+    const selfs = edges.some((e) => e.self) ? 44 : 0;
+    const laneBase = maxW + PAD + 22 + selfs;
+    const W = laneBase + backs.length * 18 + 30, H = PAD * 2 + rows.length * (NH + GY) - GY;
+    const label = (x, y, e) => {
+      const txt = [guardShort(e.guard), e.count ? `×${e.count}` : ""].filter(Boolean).join("  ");
+      if (!txt) return "";
+      const w = txt.length * 6.3 + 8;
+      return `<g class="gl ${e.count ? "taken" : ""}"><title>${esc(e.guard || "always")}${e.count ? ` · taken ${e.count}×` : " · never taken"}</title><rect x="${x - w / 2}" y="${y - 8}" width="${w}" height="15" rx="3"/><text x="${x}" y="${y + 3.5}" text-anchor="middle">${esc(txt)}</text></g>`;
+    };
+    const edgeSvg = edges.map((e) => {
+      const a = pos.get(e.from), b = pos.get(e.to), cls = e.count ? "taken" : "";
+      const mk = `url(#ah${e.count ? "t" : "m"})`;
+      if (e.self) {
+        const x = a.x + a.w, y = a.cy;
+        return `<path class="ge ${cls}" marker-end="${mk}" d="M${x} ${y - 10} C${x + 40} ${y - 34}, ${x + 40} ${y + 34}, ${x + 3} ${y + 11}"/>${label(x + 30, y, e)}`;
+      }
+      if (e.back) {
+        const lane = laneBase + backs.indexOf(e) * 18, sx = a.x + a.w, sy = a.cy, tx = b.x + b.w, ty = b.cy - 8, rr = 8;
+        return `<path class="ge ${cls}" marker-end="${mk}" d="M${sx} ${sy} H${lane - rr} Q${lane} ${sy} ${lane} ${sy - rr} V${ty + rr} Q${lane} ${ty} ${lane - rr} ${ty} H${tx + 4}"/>${e.count ? label(lane, (sy + ty) / 2, { ...e, guard: null }) : ""}`;
+      }
+      const sx = a.cx + (b.cx - a.cx) * 0.18, sy = a.y + a.h, tx = b.cx, ty = b.y - 3, dy = (ty - sy) / 2;
+      return `<path class="ge ${cls}" marker-end="${mk}" d="M${sx} ${sy} C${sx} ${sy + dy}, ${tx} ${ty - dy}, ${tx} ${ty}"/>${label((sx + tx) / 2, (sy + ty) / 2, e)}`;
+    }).join("");
+    const nodeSvg = [...pos].map(([id, p]) => {
+      if (terms.has(id)) {
+        const t = terms.get(id);
+        return `<g class="term ${t.kind}"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.h / 2}"/><text x="${p.cx}" y="${p.cy + 4}" text-anchor="middle">${t.kind === "end" ? "■ end" : "✕ " + esc(t.code || "own code")}</text></g>`;
+      }
+      const n = byId.get(id), vs = visits.get(id) || [];
+      const failed = vs.some((r) => r.status === "failed"), pend = m.pending && m.pending.node_id === id;
+      const cls = [vs.length ? "visited" : "unvisited", failed ? "failed" : "", pend ? "pending" : "", n.build_error ? "unbuilt" : "", highlight === id ? "hl" : ""].join(" ");
+      const fn = nodeFunction(n);
+      const sub = `${n.action_type}${fn ? " · " + fn : ""}`;
+      return `<a class="gn ${cls}" href="#${nodeA(id)}" aria-label="${esc(id)}, ${vs.length} visits"><title>${esc(id)} · ${esc(sub)}${n.build_error ? " · does not build now" : ""}</title>
+        <rect class="box" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="7"/>
+        ${id === m.definition.start_node_id ? `<path class="start" d="M${p.x - 11} ${p.cy - 6} L${p.x - 3} ${p.cy} L${p.x - 11} ${p.cy + 6} Z"/>` : ""}
+        <text class="id" x="${p.x + 10}" y="${p.y + 20}">${esc(id.length > 19 ? id.slice(0, 18) + "…" : id)}</text>
+        <text class="sub" x="${p.x + 10}" y="${p.y + 37}">${esc(sub.length > 27 ? sub.slice(0, 26) + "…" : sub)}</text>
+        <text class="cnt" x="${p.x + p.w - 9}" y="${p.y + 20}" text-anchor="end">${vs.length ? vs.length + "×" : "—"}</text>
+        ${pend ? `<text class="flag" x="${p.x + p.w - 9}" y="${p.y + 37}" text-anchor="end">${m.pending.kind === "question" ? "waits" : "next"}</text>` : ""}</a>`;
+    }).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" style="min-width:${Math.min(W, 560)}px" role="img" aria-label="Graph of ${esc(m.definition.flow_id)}">
+      <defs><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
+      <marker id="aht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah taken" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+      ${edgeSvg}${nodeSvg}</svg>`;
+  }
+
+  function nodesHtml(m) {
+    const seg = `<div class="tools"><span class="viewseg" role="group" aria-label="Graph view">
+      <button data-view="diagram" aria-pressed="${state.view === "diagram"}">Diagram</button><button data-view="list" aria-pressed="${state.view === "list"}">List</button></span>
+      <span class="hint">Click a node to open it</span></div>`;
+    const legend = `<div class="legend"><span><i></i>taken in this run, ×count</span><span><i class="never"></i>never taken</span><span><b></b>visited</span><span><b class="un"></b>not visited</span><span><b class="fa"></b>failed</span>${m.definition.nodes.some((n) => n.build_error) ? '<span><b class="ub"></b>does not build now</span>' : ""}${m.pending ? '<span><b class="pe"></b>where the run stands</span>' : ""}</div>`;
+    const body = state.view === "diagram" ? `<div class="diagram">${diagramSvg(m)}</div>${legend}` : graphList(m);
+    return `${seg}${body}<div class="print-only">${m.definition.nodes.map((n) => nodeCard(m, n, false)).join("")}</div>`;
+  }
+
+  const dlg = document.getElementById("node-dlg");
+  function openNode(id) {
+    const m = MODEL;
+    const n = m.definition.nodes.find((x) => nodeA(x.id) === id);
+    if (!n) return false;
+    dlg.innerHTML = nodeCard(m, n, true);
+    if (!dlg.open) dlg.showModal();
+    return true;
+  }
+  dlg.addEventListener("close", () => { if (location.hash.startsWith("#node-")) history.replaceState(null, "", location.pathname + location.search); });
+  dlg.addEventListener("click", (ev) => {
+    if (ev.target === dlg || ev.target.closest("[data-close]")) { dlg.close(); return; }
+    const hl = ev.target.closest("[data-hl]");
+    if (hl) { dlg.close(); state.tab = "path"; history.replaceState(null, "", "#path"); setHighlight(hl.dataset.hl); window.scrollTo(0, 0); return; }
+    if (ev.target.closest('a[href^="#visit-"]')) dlg.close();
+  });
+
+  function paramsHtml(m) {
+    if (!m.parameters.length) return `<p class="hint">The session holds no parameter.</p>`;
+    const sid = m.session.id;
+    return `<div class="tbl"><table><thead><tr><th>Name</th><th>Codec</th><th>Written by</th><th>Value</th></tr></thead><tbody>
+      ${m.parameters.map((p) => `<tr id="${paramA(p.name)}"><td class="mono">${esc(p.name)}</td><td class="mono" title="${esc(p.codec)}">${esc(shortCodec(p.codec))}</td>
+        <td>${p.is_input ? '<span class="tag">input</span>' : `<a class="mono" href="#${nodeA(p.source_node)}">${esc(p.source_node)}</a>`}</td>
+        <td>${p.value === null ? '<span class="hint">not included in this report</span>' : `<div class="val">${esc(p.value)}${p.cut ? "…" : ""}</div>`}${p.cut ? `<span class="cutmark">Cut at ${m.options.value_cut} of ${p.length} characters. Read it whole with <code>workflow-engine show-parameter --session-id ${esc(sid)} --name ${esc(p.name)}</code></span>` : ""}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+  function artifactsHtml(m) {
+    if (!m.artifacts.length) return `<p class="hint">The session registered no artifact${m.definition.deliverables.length ? `; it declares ${m.definition.deliverables.map((d) => `<code>${esc(d)}</code>`).join(", ")} as deliverables` : ""}.</p>`;
+    return `<div class="tbl"><table><thead><tr><th>Name</th><th>Path in the session</th><th>Description</th></tr></thead><tbody>
+      ${m.artifacts.map((a) => `<tr><td class="mono">${esc(a.name)} ${a.deliverable ? '<span class="tag">deliverable</span>' : ""}</td><td class="mono">artifacts/${esc(a.path)}</td><td>${esc(a.description)}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+  function journalHtml(m) {
+    return `<div class="tbl"><table class="ev"><thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Details</th></tr></thead><tbody>
+      ${m.journal.map((e) => `<tr><td>${time(e.timestamp)}</td><td>${esc(e.actor)}</td><td class="mono">${esc(e.code)}</td><td class="val">${esc(Object.entries(e.details || {}).filter(([k]) => k !== "session_id").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("  ·  "))}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+  function inputsHtml(m) {
+    const ins = m.definition.inputs || [];
+    if (!ins.length) return "";
+    const val = (n) => {
+      const p = m.parameters.find((x) => x.name === n);
+      if (!p) return "not bound";
+      return p.value === null ? "value not included" : p.value + (p.cut ? "…" : "");
+    };
+    return `<div class="facts">${ins.map((i) => `<div><span class="label">input ${esc(i.name)}${i.type ? ` · ${esc(i.type)}` : ""}</span><span class="v"><a href="#${paramA(i.name)}">${esc(val(i.name))}</a></span></div>`).join("")}</div>`;
+  }
+
+  function unbuiltHtml(m) {
+    const ids = m.definition.nodes.filter((n) => n.build_error).map((n) => n.id);
+    if (!ids.length) return "";
+    return `<div class="build-err">${ids.length === 1 ? "1 node does" : `${ids.length} nodes do`} not build with the components loaded when this report was written: ${ids.map((id) => `<a class="mono" href="#${nodeA(id)}">${esc(id)}</a>`).join(", ")}. The run is reported as recorded; open the node for the reason.</div>`;
+  }
+
+  function pendingHtml(m) {
+    const p = m.pending;
+    if (!p) return "";
+    const copy = `<div class="cmd"><pre>${esc(p.resume)}</pre><button data-copy>Copy</button></div>`;
+    if (p.kind === "budget") return `<section class="pending" id="pending"><h2>Paused: session budget spent</h2>
+      <p style="margin:0">The run made ${p.nodes_visited} of the ${p.max_nodes_visited} node visits the session allows. Its next node is <a class="mono" href="#${nodeA(p.node_id)}">${esc(p.node_id)}</a>. Raise the limit and resume:</p>${copy}</section>`;
+    if (p.kind === "safety") return `<section class="pending" id="pending"><h2>Paused: global safety cap reached</h2>
+      <p style="margin:0">The run made ${p.nodes_visited} node visits and reached the cap of ${p.hard_max_nodes_visited} that no session command raises. Its next node is <a class="mono" href="#${nodeA(p.node_id)}">${esc(p.node_id)}</a>. Raise <code>hard_max_nodes_visited</code> in the engine configuration and resume:</p>${copy}</section>`;
+    if (p.kind === "interrupted") return `<section class="pending" id="pending"><h2>Interrupted: the run ended with no outcome</h2>
+      <p style="margin:0">The run was entered and recorded neither a completion, a failure nor a pause, so the process ended mid-run. The state stands at <a class="mono" href="#${nodeA(p.node_id)}">${esc(p.node_id)}</a>. Resume it from there:</p>${copy}</section>`;
+    if (p.kind === "start") return `<section class="pending" id="pending"><h2>Not started</h2>
+      <p style="margin:0">The session exists and has not run. Its first node is <a class="mono" href="#${nodeA(p.node_id)}">${esc(p.node_id)}</a>. Start it:</p>${copy}</section>`;
+    // The question as presented is resolved by the engine; the viewer only chooses which view to show.
+    const presented = state.question === "presented" && p.presented;
+    const fields = presented ? p.presented.fields : p.presentation;
+    const lists = presented ? p.presented.lists : p.lists || {};
+    const text = (t) => (presented ? esc(t) : tmplHtml(t));
+    const seg = `<span class="viewseg" role="group" aria-label="Question view">
+      <button data-qview="presented" aria-pressed="${!!presented}" ${p.presented ? "" : "disabled"}>As presented</button><button data-qview="written" aria-pressed="${!presented}">As written</button></span>`;
+    const note = presented
+      ? "References resolved against the session state at the pause, as the answerer was shown them."
+      : p.presented_error
+        ? `The question as presented cannot be shown: ${esc(p.presented_error)}`
+        : p.presented ? "The template text of the definition; the values are under Parameters." : "Written without values, so the question is shown as the definition writes it.";
+    return `<section class="pending" id="pending"><h2>Paused: waiting for an answer at <a href="#${nodeA(p.node_id)}">${esc(p.node_id)}</a></h2>
+      <div class="grid">
+        <div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px"><span class="label">Presentation</span>${seg}</div>
+          <dl class="kv">${["title", "description", "instruction", "goal", "context"].filter((k) => fields[k]).map((k) => `<dt>${k}</dt><dd><div class="tmpl">${text(fields[k])}</div></dd>`).join("")}</dl>
+          <p class="hint" style="margin:6px 0 0">${note}</p></div>
+        <div style="display:grid;gap:10px;align-content:start">
+          ${Object.entries(lists).map(([k, items]) => `<div><span class="label">${esc(k)}</span><div class="mix" style="margin-top:3px">${items.map((o) => `<code class="g">${text(o)}</code>`).join("")}</div></div>`).join("")}
+          <div><span class="label">Answer fields</span><dl class="kv">${p.answer.map((a) => `<dt><code>${esc(a.name)}</code>${a.required ? " *" : ""}</dt><dd>${esc(a.description || "")}${a.type ? ` <span class="tag">${esc(a.type)}</span>` : ""}</dd>`).join("")}</dl></div>
+          <div><span class="label">Error catalogue</span><dl class="kv">${Object.entries(p.errors).map(([k, v]) => `<dt><code class="err">${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}<dt><code class="err">${esc(p.generic_error_code)}</code></dt><dd class="hint">any other failure of the answer</dd></dl></div>
+        </div></div>
+      <div><span class="label">Continue the session</span>${copy}</div></section>`;
+  }
+
+  const state = { filter: { node: "", failed: false }, openLoops: new Set(), openPasses: new Set(), view: "diagram", tab: "graph", question: "presented" };
+  const TABS = ["graph", "path", "parameters", "artifacts", "journal"];
+  function tabFor(id) {
+    if (TABS.includes(id)) return id;
+    if (id.startsWith("visit-")) return "path";
+    if (id.startsWith("param-")) return "parameters";
+    return null;
+  }
+
+  function render() {
+    const m = MODEL;
+    const s = m.session;
+    document.title = `${s.flow_id} · ${s.status}`;
+    const nodeIds = [...new Set(m.path.map((r) => r.node_id))];
+    app.innerHTML = `
+      <header class="run"><div class="wrap">
+        <div class="title-row"><h1>${esc(s.flow_id)}</h1><span class="pill s-${esc(s.status)}">${esc(s.status)}</span><span class="sid">session ${esc(s.id)}</span></div>
+        <div class="ending">${endingText(m)}</div>
+        <div class="facts">
+          <div><span class="label">Started</span><span class="v">${esc(s.started_at.slice(0, 19).replace("T", " "))} UTC</span></div>
+          <div><span class="label">Last event</span><span class="v">+${ms(s.started_at, s.last_event_at)} ms</span></div>
+          <div><span class="label">Node visits</span><span class="v">${s.nodes_visited}${s.max_nodes_visited ? ` of ${s.max_nodes_visited}` : ""}</span></div>
+          <div><span class="label">Nodes</span><span class="v">${nodeIds.length} of ${m.definition.nodes.length} visited</span></div>
+          <div><span class="label">Deliverables</span><span class="v">${m.definition.deliverables.length ? m.definition.deliverables.map((d) => esc(d)).join(", ") : "none declared"}</span></div>
+        </div>
+        ${inputsHtml(m)}
+        ${unbuiltHtml(m)}
+      </div></header>
+      <nav class="sections" aria-label="Report"><div class="wrap" role="tablist">
+        ${[["graph", "Graph", m.definition.nodes.length], ["path", "Path", m.path.length], ["parameters", "Parameters", m.parameters.length], ["artifacts", "Artifacts", m.artifacts.length], ["journal", "Journal", m.journal.length]]
+          .map(([id, name, n]) => `<a href="#${id}" role="tab" id="tab-${id}" aria-controls="${id}" aria-selected="${state.tab === id}" tabindex="${state.tab === id ? 0 : -1}">${name}<span class="n">${n}</span></a>`).join("")}
+      </div></nav>
+      <main><div class="wrap">
+        ${pendingHtml(m)}
+        <section id="path" role="tabpanel" aria-labelledby="tab-path" ${state.tab === "path" ? "" : "hidden"}><div class="sec-head"><h2>Path</h2><p>One row per concluded node visit, in order. Loops fold into passes.</p></div>
+          <div class="tools">
+            <select id="f-node" aria-label="Only visits of node"><option value="">All nodes</option>${nodeIds.map((n) => `<option ${state.filter.node === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+            <label class="chk"><input type="checkbox" id="f-failed" ${state.filter.failed ? "checked" : ""}> failed visits only</label>
+            <button class="btn" id="b-expand">Expand all</button><button class="btn" id="b-collapse">Collapse all</button>
+            ${highlight ? `<span class="hint">Highlighting <strong class="mono">${esc(highlight)}</strong> · <kbd>Esc</kbd> clears</span>` : '<span class="hint">Click a node to open it; highlight its visits from there · <kbd>/</kbd> node filter · <kbd>[</kbd> <kbd>]</kbd> previous / next highlighted visit</span>'}
+          </div>
+          <div class="path" id="path-list">${m.path.length ? pathHtml(m, state.filter) : '<p class="hint" style="padding:12px;margin:0">No node concluded a visit.</p>'}</div>
+        </section>
+        <section id="graph" role="tabpanel" aria-labelledby="tab-graph" ${state.tab === "graph" ? "" : "hidden"}><div class="sec-head"><h2>Graph</h2><p>The definition the session runs. Each node opens as written and as built.</p></div>${nodesHtml(m)}</section>
+        <section id="parameters" role="tabpanel" aria-labelledby="tab-parameters" ${state.tab === "parameters" ? "" : "hidden"}><div class="sec-head"><h2>Parameters</h2><p>Values rendered by the engine's text rule.</p></div>${paramsHtml(m)}</section>
+        <section id="artifacts" role="tabpanel" aria-labelledby="tab-artifacts" ${state.tab === "artifacts" ? "" : "hidden"}><div class="sec-head"><h2>Artifacts</h2><p>Paths relative to the session directory; contents are not included.</p></div>${artifactsHtml(m)}</section>
+        <section id="journal" role="tabpanel" aria-labelledby="tab-journal" ${state.tab === "journal" ? "" : "hidden"}><div class="sec-head"><h2>Journal</h2><p>Session events, operator and engine.</p></div>${journalHtml(m)}</section>
+      </div></main>
+      <footer class="foot"><div class="wrap"><span>workflow-engine report · model ${esc(m.schema_version)}</span><span>written ${esc(m.generated_at.slice(0, 16).replace("T", " "))} UTC</span><span>values ${m.options.values ? `on, cut at ${m.options.value_cut}` : "off"}</span>${m.options.home_replaced ? "<span>the home directory of the machine that wrote the report is shown as <code>~</code> in the values</span>" : ""}</div></footer>`;
+  }
+
+  function goHash() {
+    const id = location.hash.slice(1);
+    if (!id) return;
+    if (id.startsWith("node-")) { openNode(id); return; }
+    if (TABS.includes(id)) return;
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ block: "center" });
+  }
+
+  function setHighlight(n) { highlight = highlight === n ? null : n; render(); }
+
+  app.addEventListener("click", (ev) => {
+    const t = ev.target.closest("[data-hl],[data-loop],[data-pass],[data-copy],[data-view],[data-qview],#b-expand,#b-collapse");
+    if (!t) return;
+    if (t.dataset.view) { state.view = t.dataset.view; render(); return; }
+    if (t.dataset.qview) { state.question = t.dataset.qview; render(); return; }
+    if (t.dataset.hl !== undefined && t.tagName === "BUTTON") { setHighlight(t.dataset.hl); return; }
+    if (t.dataset.hl !== undefined && t.closest(".visit")) { ev.preventDefault(); setHighlight(t.dataset.hl); return; }
+    if (t.dataset.loop) { const k = t.dataset.loop; state.openLoops.has(k) ? state.openLoops.delete(k) : state.openLoops.add(k); render(); return; }
+    if (t.dataset.pass) { const k = t.dataset.pass; state.openPasses.has(k) ? state.openPasses.delete(k) : state.openPasses.add(k); render(); return; }
+    if (t.id === "b-expand") { const m = MODEL; segment(m.path).filter((s) => s.type === "loop").forEach((s) => { state.openLoops.add(s.head); s.passes.forEach((_, k) => state.openPasses.add(`${s.head}:${k}`)); }); render(); return; }
+    if (t.id === "b-collapse") { state.openLoops.clear(); state.openPasses.clear(); render(); return; }
+    if (t.dataset.copy !== undefined) {
+      const text = t.previousElementSibling.textContent;
+      const done = () => { t.textContent = "Copied"; setTimeout(() => (t.textContent = "Copy"), 1400); };
+      navigator.clipboard?.writeText(text).then(done, () => { const r = document.createRange(); r.selectNodeContents(t.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r); });
+    }
+  });
+  app.addEventListener("change", (ev) => {
+    if (ev.target.id === "f-node") { state.filter.node = ev.target.value; render(); document.getElementById("f-node").focus(); }
+    if (ev.target.id === "f-failed") { state.filter.failed = ev.target.checked; render(); document.getElementById("f-failed").focus(); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.target.matches("input, select, textarea")) { if (ev.key === "Escape") ev.target.blur(); return; }
+    if (ev.key === "Escape" && highlight) { highlight = null; render(); }
+    if (ev.target.getAttribute && ev.target.getAttribute("role") === "tab" && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+      const i = TABS.indexOf(state.tab), j = (i + (ev.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
+      location.hash = TABS[j]; setTimeout(() => document.getElementById("tab-" + TABS[j])?.focus(), 0); return;
+    }
+    if (ev.key === "/") { ev.preventDefault(); if (state.tab !== "path") { state.tab = "path"; history.replaceState(null, "", "#path"); render(); } document.getElementById("f-node")?.focus(); }
+    if ((ev.key === "]" || ev.key === "[") && highlight) {
+      const m = MODEL;
+      state.tab = "path";
+      segment(m.path).filter((s) => s.type === "loop").forEach((s) => { state.openLoops.add(s.head); s.passes.forEach((p, k) => { if (p.some(([r]) => r.node_id === highlight)) state.openPasses.add(`${s.head}:${k}`); }); });
+      render();
+      const rows = [...document.querySelectorAll(`.visit[data-node="${CSS.escape(highlight)}"]`)];
+      const y = window.scrollY + 120;
+      const next = ev.key === "]" ? rows.find((r) => r.getBoundingClientRect().top + window.scrollY > y + 4) : rows.reverse().find((r) => r.getBoundingClientRect().top + window.scrollY < y - 4);
+      (next || rows[0])?.scrollIntoView({ block: "start" });
+      if (next) history.replaceState(null, "", "#" + next.id);
+    }
+  });
+  window.addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#node-")) { openNode(location.hash.slice(1)); return; }
+    if (dlg.open) dlg.close();
+    const t = tabFor(location.hash.slice(1));
+    if (t) state.tab = t;
+    render(); goHash();
+  });
+
+  { const t = tabFor(location.hash.slice(1)); if (t) state.tab = t; }
+  render();
+  goHash();
+})();
+
+</script>
+</body>
+</html>
