@@ -247,7 +247,10 @@ protocol and nothing else, `lmstudio`, which subclasses it and adds model reside
 `ollama_systemone`, a sibling over Ollama's decision endpoint: the prompt is the state, the typed
 questions travel in the call options, and the reply text is a JSON object of question name to
 probability or answer object, which the `llm` node binds like any `json` reply — the contract is
-unchanged.
+unchanged. `openai_compatible` sends the call options it does not consume to the server unread, and
+its provider option `body_fields` is a mapping sent in the body of every call, so a server-specific
+switch is set in the configuration rather than in a definition; a node's own option of the same key
+wins, and neither replaces `model` or `messages`.
 
 **Configuration.** The engine configuration file carries a `providers` section: per provider name,
 `adapter`, `base_url`, `model`, `api_key_env` — the *name* of the environment variable holding the
@@ -264,7 +267,9 @@ for an adapter that raised instead of classifying, and `llm_record_failed` for a
 not be written. `context_overflow` is a class of its own because the engine carries no tokenizer: the
 provider's refusal is the only overflow signal there is, and a guard that sees it routes the run into
 a branch that splits the data. Chunking is that graph pattern and never a hidden behaviour of the
-action. There is no retry policy: the `max_attempts` self-loop allowance is the whole of it.
+action. A text is bounded before the call in the graph too, by the core guard
+`is_text_length_at_most`, which counts characters and claims nothing about tokens: a server may
+truncate an overlong prompt and answer it without refusing. There is no retry policy: the `max_attempts` self-loop allowance is the whole of it.
 
 **Audit.** The account of a call rides on the `details` of the action output into the record of the
 visit (see "Node records"): the provider, the model the adapter reported (the one requested where it
@@ -303,7 +308,13 @@ network access from it. Its components are registered functions:
   are dropped; only tag names are accepted, no classes or selectors.
 - `html_outline_to_artifact` and `html_sections_to_artifact` cut a page at a heading tag (default
   `h2`) into numbered sections, write the outline, and write the sections a step chose by number, so
-  a model is given only what a plan selected.
+  a model is given only what was selected.
+- `html_sections_to_params` cuts a page the same way in one parse and writes the numbers of its
+  sections and their texts to two deque parameters in the same order, so a loop decides on each
+  section by its text without parsing the page again. The texts enter `state.params`, bounded by the
+  page.
+- The text and section functions take `drop_navigation`, off by default: `nav` elements and the lists
+  whose items hold nothing but links to a place on the same page are left out of the text.
 - `write_pdf_artifact`, in the submodule `workflow_engine_content.pdf` named on its own, renders a text
   or Markdown artifact as PDF: a declared Markdown subset — headings, paragraphs, lists, links,
   emphasis, thematic breaks, inline code — on reportlab, the optional extra `pdf`. Without the extra
@@ -315,7 +326,8 @@ network access from it. Its components are registered functions:
 Everything but the PDF is the standard library (`urllib`, `html.parser`). The fetch, text and section
 components take an opt-in `allow_overwrite`, because a node that runs once per page writes the same
 artifact name on every pass; it rewrites only the artifact the name already registers at the same
-path. The documentation-digest example in `examples/` is built on them.
+path. The three documentation-digest definitions in `examples/` — the whole page, judged and
+refined — are built on them.
 
 ## Registries
 

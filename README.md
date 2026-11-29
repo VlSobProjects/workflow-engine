@@ -116,13 +116,19 @@ writing the deliverable, with `pretty_table_write_error` and an `[Errno 2]` mess
 | [`flatten-copy-tree`](examples/flatten-copy-tree.md) | Copies every file of a tree into one flat directory and reports what it copied | no |
 | [`approve-and-copy`](examples/approve-and-copy.md) | Asks for a decision, and copies the file only if the answer approves it | yes |
 | [`reorganize-folder`](examples/reorganize-folder.md) | Audits a folder tree — hashes, duplicate groups, a category per file — and delivers a reorganization plan as prose and as a moves dictionary | no |
-| [`documentation-digest`](examples/documentation-digest.md) | Fetches a list of public pages, summarizes each with a model, and delivers one PDF digest | no |
+| [`documentation-digest`](examples/documentation-digest.md) | Fetches a list of public pages, has a model collect from each what serves a goal, and delivers one PDF digest | no |
 
 `folder-inventory-to-csv` ships in three named variants beside its base definition — `described`,
 `tiered` and `chunked` — in which a model writes what each file contains, proposes what to do with
 the inventory, and reads a file too large for it part by part. They need a provider configured (see
 "Calling a model"), and the "Variants" section of the
 [walkthrough](examples/folder-inventory-to-csv.md) covers all three.
+
+`documentation-digest` ships in two variants beside its base definition — `judged` and `refined` —
+in which a small model decides on every section of every page by its text before a second model
+writes the entries, from the chosen sections at once or one section at a time; they name two
+providers, `judge` and `worker`, and the "The two-phase variants" section of the
+[walkthrough](examples/documentation-digest.md) covers both.
 
 `documentation-digest` needs the content components and a provider. The components are a second
 add-on package, `workflow_engine_content`, shipped in the wheel and loaded only when the configuration
@@ -135,8 +141,9 @@ wheel needs `workflow-engine[pdf]` — without which naming it fails at load rat
 ```
 
 `help-components` then lists `fetch_url_to_artifact`, `html_text_to_artifact`,
-`html_outline_to_artifact`, `html_sections_to_artifact` and `write_pdf_artifact` with their error
-codes. What a run fetches is the operator's responsibility: the fetch reads no `robots.txt` and
+`html_outline_to_artifact`, `html_sections_to_artifact`, `html_sections_to_params` and
+`write_pdf_artifact` with their error codes. The text and section functions take `drop_navigation`,
+off by default, which leaves out `nav` elements and lists of nothing but in-page links. What a run fetches is the operator's responsibility: the fetch reads no `robots.txt` and
 refuses no address beyond its scheme.
 
 What holds for all of them is in [`examples/README.md`](examples/README.md). What follows here is the
@@ -339,6 +346,12 @@ any object — the one translation it overrides. A server that speaks the protoc
 structured output answers `invalid_request`, its message naming the level sent, and is served the
 same way, by a subclass that overrides that one translation.
 
+`openai_compatible` sends the options it does not act on itself to the server as fields of the
+request body. One it acts on is `body_fields`: in the provider block's `options`, a mapping of
+fields sent in the body of every call, so a server's switch such as `{"reasoning_effort": "none"}`
+is set once in the configuration and never in a definition; a node's own option of the same key
+wins. `lmstudio` inherits it.
+
 `ollama_systemone` asks a decision model on an Ollama server typed questions about
 the prompt — yes or no, one of several options, a level on a scale — and returns their probabilities:
 the questions go in the node's `options` under `questions`, in the server's own form, and the reply is
@@ -376,6 +389,11 @@ written.
 refusal is the only honest overflow signal there is, and a guard that sees it routes the run into a
 branch that splits the data and calls the model per part. The `chunked` variant of
 [`folder-inventory-to-csv`](examples/folder-inventory-to-csv.md) is that branch, built and measured.
+A server may also truncate an overlong prompt and answer it without refusing, so a graph can bound
+a text before the call: the core guard `is_text_length_at_most` holds when a text is at most a
+configured number of characters — characters, not tokens, chosen with a margin for the window — and
+the [`documentation-digest`](examples/documentation-digest.md) routes a longer text to its split
+branch with it.
 There is no retry policy yet: a self-targeting transition bounded by the node's `max_attempts` is
 the whole of it.
 
