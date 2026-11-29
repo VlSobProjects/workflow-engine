@@ -11,9 +11,26 @@
   const nodeA = (id) => `node-${slug(id)}`;
   const visitA = (r) => `visit-${slug(r.node_id)}-${r.visit}` + (r.attempt > 1 ? `-a${r.attempt}` : "");
   const paramA = (n) => `param-${slug(n)}`;
+  const artifactA = (n) => `artifact-${slug(n)}`;
   const time = (ts) => ts ? ts.slice(11, 23) : "";
   const ms = (a, b) => Math.round(new Date(b) - new Date(a));
-  const shortCodec = (c) => c.replace(/^builtins\./, "").replace(/^pathlib\._local\./, "pathlib.");
+  // Presentation only: a type reads by its last component, `pathlib._local.Path` as `Path`; the
+  // full name stays in the tooltip for a reader who debugs.
+  const shortType = (c) => String(c).replace(/[A-Za-z_]\w*\./g, "");
+  const typeHtml = (c) => `<span class="ty" title="${esc(c)}">${esc(shortType(c))}</span>`;
+  function duration(t) {
+    if (t < 1000) return `${t} ms`;
+    if (t < 60000) return `${(t / 1000).toFixed(1)} s`;
+    const s = Math.round(t / 1000), h = Math.floor(s / 3600), min = Math.floor((s % 3600) / 60);
+    return h ? `${h} h ${min} min` : `${min} min ${s % 60} s`;
+  }
+  const NOT_TAKEN = "declared error route, not taken in this run";
+  // Visits per effective transition, keyed by node and origin.
+  function takenCounts(m) {
+    const taken = new Map();
+    m.path.forEach((r) => { const k = r.node_id + "|" + r.taken_origin; taken.set(k, (taken.get(k) || 0) + 1); });
+    return taken;
+  }
 
   function endingText(m) {
     const e = m.session.ending, n = m.session.nodes_visited;
@@ -31,10 +48,11 @@
   function guardChip(g) {
     return `<span class="g ${g.passed ? "pass" : "fail"}" title="${esc(g.name)} ${g.passed ? "held" : "did not hold"}">${esc(g.name)}</span>`;
   }
-  function targetHtml(t) {
+  function targetHtml(t, taken) {
     if (t.kind === "node") return `<span class="to">→ <a href="#${nodeA(t.target)}">${esc(t.target)}</a></span>`;
     if (t.kind === "end") return `<span class="to end">■ end</span>`;
-    if (t.kind === "fail") return `<span class="to fail">✕ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
+    if (t.kind === "fail" && taken) return `<span class="to fail" title="failed in this run">✕ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
+    if (t.kind === "fail") return `<span class="to declared" title="${NOT_TAKEN}">○ fail ${t.target ? esc(t.target) : "(own code)"}</span>`;
     return `<span class="to">${esc(t.kind)}</span>`;
   }
   function visitRow(r, i) {
@@ -48,7 +66,7 @@
         <span class="fn">${esc(r.function ? `${r.action}:${r.function}` : r.action)}</span>
         ${r.error_code ? `<span class="err">${esc(r.error_code)}</span>` : ""}
         ${(r.guards || []).map(guardChip).join("")}
-        ${targetHtml(r.transition)}
+        ${targetHtml(r.transition, true)}
         ${r.taken_origin ? `<span class="hint">${esc(r.taken_origin)}</span>` : ""}
         ${writes ? `<span class="w">writes ${writes}</span>` : ""}
         ${arts ? `<span class="w">artifact ${arts}</span>` : ""}
@@ -170,7 +188,7 @@
         <div><span class="label">As built · effective transitions in order</span>
           ${n.build_error ? `<div class="build-err">The node does not build with the components loaded when this report was written: ${esc(n.build_error)}. ${n.effective.length ? "Its transitions are built without the action." : "Its transitions could not be built either; the view as written is all there is."}</div>` : ""}
           ${n.effective.length ? `<table class="tr"><thead><tr><th>Origin</th><th>Guard</th><th>Target</th><th title="visits that took it">Taken</th></tr></thead><tbody>
-          ${n.effective.map((t) => `<tr><td>${esc(t.origin)}</td><td>${guardCell(t.guard)}${t.attempts ? ' <span class="hint">attempts</span>' : ""}</td><td>${targetHtml(t)}</td><td class="n">${counts.get(t.origin) || ""}</td></tr>`).join("")}
+          ${n.effective.map((t) => `<tr><td>${esc(t.origin)}</td><td>${guardCell(t.guard)}${t.attempts ? ' <span class="hint">attempts</span>' : ""}</td><td>${targetHtml(t, counts.get(t.origin))}</td><td class="n">${counts.get(t.origin) || ""}</td></tr>`).join("")}
           </tbody></table>` : `<p class="hint" style="margin:0">No transitions: a <code>${esc(n.action_type)}</code> node ends the workflow itself.</p>`}</div>
       </div>
       ${vs.length ? `<div class="visits-of"><span class="label" style="margin-right:4px">Visits</span>${vs.map((r) => `<a class="${r.status === "failed" ? "f" : ""}" href="#${visitA(r)}" title="${esc(r.status)}">${r.visit}${r.attempt > 1 ? "." + r.attempt : ""}</a>`).join("")}</div>` : ""}
@@ -178,12 +196,12 @@
   }
 
   function graphList(m) {
-    const visits = visitsByNode(m);
+    const visits = visitsByNode(m), taken = takenCounts(m);
     return `<div class="graph" aria-label="The graph as a list">${m.definition.nodes.map((n) => {
       const c = (visits.get(n.id) || []).length;
       return `<div class="row ${c ? "" : "unvisited"}"><span>${n.id === m.definition.start_node_id ? '<span class="start" title="start node">▶ </span>' : ""}<a class="node" href="#${nodeA(n.id)}">${esc(n.id)}</a>${n.build_error ? ' <span class="err" title="does not build now">✕ build</span>' : ""}</span>
         <span class="cnt" title="visits">${c ? c + "×" : "—"}</span>
-        <span class="tgts">${n.effective.map((t) => `<span>${t.guard ? `<span class="hint">${esc(guardShort(t.guard))}</span> ` : ""}${targetHtml(t)}</span>`).join("")}</span></div>`;
+        <span class="tgts">${n.effective.map((t) => `<span>${t.guard ? `<span class="hint">${esc(guardShort(t.guard))}</span> ` : ""}${targetHtml(t, taken.get(n.id + "|" + t.origin))}</span>`).join("")}</span></div>`;
     }).join("")}</div>`;
   }
 
@@ -191,9 +209,7 @@
   // depth-first stack) run in lanes on the right; end and fail targets are small terminals.
   function diagramSvg(m) {
     const nodes = m.definition.nodes, byId = new Map(nodes.map((n) => [n.id, n]));
-    const visits = visitsByNode(m);
-    const taken = new Map();
-    m.path.forEach((r) => { const k = r.node_id + "|" + r.taken_origin; taken.set(k, (taken.get(k) || 0) + 1); });
+    const visits = visitsByNode(m), taken = takenCounts(m);
     const terms = new Map(), edges = [];
     nodes.forEach((n) => n.effective.forEach((t) => {
       let to = t.target;
@@ -222,7 +238,9 @@
       if (!rank.has(u)) rank.set(u, 0);
       for (const e of out.get(u) || []) if (!e.back && !e.self) rank.set(e.to, Math.max(rank.get(e.to) ?? 0, rank.get(u) + 1));
     });
-    const NW = 196, NH = 50, TH = 26, GX = 30, GY = 66, PAD = 14;
+    // A node box holds three lines: the id, then the action and the function on a line of its own, set
+    // below the middle of the box, where an arrow into a loop passes behind a node not visited.
+    const NW = 196, NH = 64, TH = 26, GX = 30, GY = 66, PAD = 14;
     const size = (id) => terms.has(id) ? { w: Math.max(64, 18 + 6.6 * (terms.get(id).kind === "end" ? 3 : (terms.get(id).code || "own code").length + 2)), h: TH } : { w: NW, h: NH };
     const rows = [];
     rank.forEach((r, id) => { (rows[r] = rows[r] || []).push(id); });
@@ -271,7 +289,10 @@
     const nodeSvg = [...pos].map(([id, p]) => {
       if (terms.has(id)) {
         const t = terms.get(id);
-        return `<g class="term ${t.kind}"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.h / 2}"/><text x="${p.cx}" y="${p.cy + 4}" text-anchor="middle">${t.kind === "end" ? "■ end" : "✕ " + esc(t.code || "own code")}</text></g>`;
+        const failed = t.kind === "fail" && edges.some((e) => e.to === id && e.count);
+        const mark = t.kind === "end" ? "■ end" : (failed ? "✕ " : "○ ") + esc(t.code || "own code");
+        const tip = t.kind === "end" ? "" : `<title>${failed ? "failed in this run" : NOT_TAKEN}</title>`;
+        return `<g class="term ${t.kind}${failed ? " taken" : ""}">${tip}<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.h / 2}"/><text x="${p.cx}" y="${p.cy + 4}" text-anchor="middle">${mark}</text></g>`;
       }
       const n = byId.get(id), vs = visits.get(id) || [];
       const failed = vs.some((r) => r.status === "failed"), pend = m.pending && m.pending.node_id === id;
@@ -282,9 +303,10 @@
         <rect class="box" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="7"/>
         ${id === m.definition.start_node_id ? `<path class="start" d="M${p.x - 11} ${p.cy - 6} L${p.x - 3} ${p.cy} L${p.x - 11} ${p.cy + 6} Z"/>` : ""}
         <text class="id" x="${p.x + 10}" y="${p.y + 20}">${esc(id.length > 19 ? id.slice(0, 18) + "…" : id)}</text>
-        <text class="sub" x="${p.x + 10}" y="${p.y + 37}">${esc(sub.length > 27 ? sub.slice(0, 26) + "…" : sub)}</text>
+        <text class="sub" x="${p.x + 10}" y="${p.y + 43}">${esc(n.action_type)}</text>
+        ${fn ? `<text class="sub fn" x="${p.x + 10}" y="${p.y + 56}">${esc(fn.length > 27 ? fn.slice(0, 26) + "…" : fn)}</text>` : ""}
         <text class="cnt" x="${p.x + p.w - 9}" y="${p.y + 20}" text-anchor="end">${vs.length ? vs.length + "×" : "—"}</text>
-        ${pend ? `<text class="flag" x="${p.x + p.w - 9}" y="${p.y + 37}" text-anchor="end">${m.pending.kind === "question" ? "waits" : "next"}</text>` : ""}</a>`;
+        ${pend ? `<text class="flag" x="${p.x + p.w - 9}" y="${p.y + 43}" text-anchor="end">${m.pending.kind === "question" ? "waits" : "next"}</text>` : ""}</a>`;
     }).join("");
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" style="min-width:${Math.min(W, 560)}px" role="img" aria-label="Graph of ${esc(m.definition.flow_id)}">
       <defs><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -296,8 +318,9 @@
     const seg = `<div class="tools"><span class="viewseg" role="group" aria-label="Graph view">
       <button data-view="diagram" aria-pressed="${state.view === "diagram"}">Diagram</button><button data-view="list" aria-pressed="${state.view === "list"}">List</button></span>
       <span class="hint">Click a node to open it</span></div>`;
-    const legend = `<div class="legend"><span><i></i>taken in this run, ×count</span><span><i class="never"></i>never taken</span><span><b></b>visited</span><span><b class="un"></b>not visited</span><span><b class="fa"></b>failed</span>${m.definition.nodes.some((n) => n.build_error) ? '<span><b class="ub"></b>does not build now</span>' : ""}${m.pending ? '<span><b class="pe"></b>where the run stands</span>' : ""}</div>`;
-    const body = state.view === "diagram" ? `<div class="diagram">${diagramSvg(m)}</div>${legend}` : graphList(m);
+    const routes = '<span><em class="taken">✕ code</em>failed in this run under this code</span><span><em>○ code</em>error route declared, not taken in this run</span>';
+    const legend = `<div class="legend"><span><i></i>taken in this run, ×count</span><span><i class="never"></i>never taken</span><span><b></b>visited</span><span><b class="un"></b>not visited</span><span><b class="fa"></b>node failed in this run</span>${routes}${m.definition.nodes.some((n) => n.build_error) ? '<span><b class="ub"></b>does not build now</span>' : ""}${m.pending ? '<span><b class="pe"></b>where the run stands</span>' : ""}</div>`;
+    const body = state.view === "diagram" ? `<div class="diagram">${diagramSvg(m)}</div>${legend}` : `${graphList(m)}<div class="legend">${routes}</div>`;
     return `${seg}${body}<div class="print-only">${m.definition.nodes.map((n) => nodeCard(m, n, false)).join("")}</div>`;
   }
 
@@ -322,7 +345,7 @@
     if (!m.parameters.length) return `<p class="hint">The session holds no parameter.</p>`;
     const sid = m.session.id;
     return `<div class="tbl"><table><thead><tr><th>Name</th><th>Codec</th><th>Written by</th><th>Value</th></tr></thead><tbody>
-      ${m.parameters.map((p) => `<tr id="${paramA(p.name)}"><td class="mono">${esc(p.name)}</td><td class="mono" title="${esc(p.codec)}">${esc(shortCodec(p.codec))}</td>
+      ${m.parameters.map((p) => `<tr id="${paramA(p.name)}"><td class="mono">${esc(p.name)}</td><td class="mono">${typeHtml(p.codec)}</td>
         <td>${p.is_input ? '<span class="tag">input</span>' : `<a class="mono" href="#${nodeA(p.source_node)}">${esc(p.source_node)}</a>`}</td>
         <td>${p.value === null ? '<span class="hint">not included in this report</span>' : `<div class="val">${esc(p.value)}${p.cut ? "…" : ""}</div>`}${p.cut ? `<span class="cutmark">Cut at ${m.options.value_cut} of ${p.length} characters. Read it whole with <code>workflow-engine show-parameter --session-id ${esc(sid)} --name ${esc(p.name)}</code></span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`;
@@ -330,7 +353,7 @@
   function artifactsHtml(m) {
     if (!m.artifacts.length) return `<p class="hint">The session registered no artifact${m.definition.deliverables.length ? `; it declares ${m.definition.deliverables.map((d) => `<code>${esc(d)}</code>`).join(", ")} as deliverables` : ""}.</p>`;
     return `<div class="tbl"><table><thead><tr><th>Name</th><th>Path in the session</th><th>Description</th></tr></thead><tbody>
-      ${m.artifacts.map((a) => `<tr><td class="mono">${esc(a.name)} ${a.deliverable ? '<span class="tag">deliverable</span>' : ""}</td><td class="mono">artifacts/${esc(a.path)}</td><td>${esc(a.description)}</td></tr>`).join("")}
+      ${m.artifacts.map((a) => `<tr id="${artifactA(a.name)}"><td class="mono">${esc(a.name)} ${a.deliverable ? '<span class="tag">deliverable</span>' : ""}</td><td class="mono">artifacts/${esc(a.path)}</td><td>${esc(a.description)}</td></tr>`).join("")}
       </tbody></table></div>`;
   }
   function journalHtml(m) {
@@ -346,7 +369,7 @@
       if (!p) return "not bound";
       return p.value === null ? "value not included" : p.value + (p.cut ? "…" : "");
     };
-    return `<div class="facts">${ins.map((i) => `<div><span class="label">input ${esc(i.name)}${i.type ? ` · ${esc(i.type)}` : ""}</span><span class="v"><a href="#${paramA(i.name)}">${esc(val(i.name))}</a></span></div>`).join("")}</div>`;
+    return `<div class="facts">${ins.map((i) => `<div><span class="label">input ${esc(i.name)}${i.type ? ` · ${typeHtml(i.type)}` : ""}</span><span class="v"><a href="#${paramA(i.name)}">${esc(val(i.name))}</a></span></div>`).join("")}</div>`;
   }
 
   function unbuiltHtml(m) {
@@ -386,7 +409,7 @@
           <p class="hint" style="margin:6px 0 0">${note}</p></div>
         <div style="display:grid;gap:10px;align-content:start">
           ${Object.entries(lists).map(([k, items]) => `<div><span class="label">${esc(k)}</span><div class="mix" style="margin-top:3px">${items.map((o) => `<code class="g">${text(o)}</code>`).join("")}</div></div>`).join("")}
-          <div><span class="label">Answer fields</span><dl class="kv">${p.answer.map((a) => `<dt><code>${esc(a.name)}</code>${a.required ? " *" : ""}</dt><dd>${esc(a.description || "")}${a.type ? ` <span class="tag">${esc(a.type)}</span>` : ""}</dd>`).join("")}</dl></div>
+          <div><span class="label">Answer fields</span><dl class="kv">${p.answer.map((a) => `<dt><code>${esc(a.name)}</code>${a.required ? " *" : ""}</dt><dd>${esc(a.description || "")}${a.type ? ` <span class="tag">${typeHtml(a.type)}</span>` : ""}</dd>`).join("")}</dl></div>
           <div><span class="label">Error catalogue</span><dl class="kv">${Object.entries(p.errors).map(([k, v]) => `<dt><code class="err">${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}<dt><code class="err">${esc(p.generic_error_code)}</code></dt><dd class="hint">any other failure of the answer</dd></dl></div>
         </div></div>
       <div><span class="label">Continue the session</span>${copy}</div></section>`;
@@ -398,6 +421,7 @@
     if (TABS.includes(id)) return id;
     if (id.startsWith("visit-")) return "path";
     if (id.startsWith("param-")) return "parameters";
+    if (id.startsWith("artifact-")) return "artifacts";
     return null;
   }
 
@@ -406,16 +430,20 @@
     const s = m.session;
     document.title = `${s.flow_id} · ${s.status}`;
     const nodeIds = [...new Set(m.path.map((r) => r.node_id))];
+    // A deliverable the run registered links to its row under Artifacts; the model names no file to link.
+    const registered = new Set(m.artifacts.map((a) => a.name));
+    const deliverable = (d) => registered.has(d) ? `<a href="#${artifactA(d)}">${esc(d)}</a>` : `<span title="declared, not registered by this run">${esc(d)}</span>`;
     app.innerHTML = `
       <header class="run"><div class="wrap">
-        <div class="title-row"><h1>${esc(s.flow_id)}</h1><span class="pill s-${esc(s.status)}">${esc(s.status)}</span><span class="sid">session ${esc(s.id)}</span></div>
+        <div class="title-row"><h1>${esc(s.flow_id)}</h1><span class="pill s-${esc(s.status)}">${esc(s.status)}</span></div>
         <div class="ending">${endingText(m)}</div>
         <div class="facts">
           <div><span class="label">Started</span><span class="v">${esc(s.started_at.slice(0, 19).replace("T", " "))} UTC</span></div>
-          <div><span class="label">Last event</span><span class="v">+${ms(s.started_at, s.last_event_at)} ms</span></div>
+          <div title="From the first event of the session to its last, any wait at a pause included"><span class="label">Duration</span><span class="v">${duration(ms(s.started_at, s.last_event_at))}</span></div>
           <div><span class="label">Node visits</span><span class="v">${s.nodes_visited}${s.max_nodes_visited ? ` of ${s.max_nodes_visited}` : ""}</span></div>
           <div><span class="label">Nodes</span><span class="v">${nodeIds.length} of ${m.definition.nodes.length} visited</span></div>
-          <div><span class="label">Deliverables</span><span class="v">${m.definition.deliverables.length ? m.definition.deliverables.map((d) => esc(d)).join(", ") : "none declared"}</span></div>
+          <div><span class="label">Deliverables</span><span class="v">${m.definition.deliverables.length ? m.definition.deliverables.map(deliverable).join(", ") : "none declared"}</span></div>
+          <div><span class="label">Session</span><span class="v sid">${esc(s.id)}</span></div>
         </div>
         ${inputsHtml(m)}
         ${unbuiltHtml(m)}
