@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +41,7 @@ from workflow_engine_content.html_sections import (
     HTML_SECTIONS_OUT_OF_RANGE,
     html_outline_to_artifact,
     html_sections_to_artifact,
+    html_sections_to_params,
 )
 from workflow_engine_content.html_text import (
     HTML_TEXT_EMPTY,
@@ -55,6 +57,7 @@ PACKAGE_FUNCTIONS = (
     "html_text_to_artifact",
     "html_outline_to_artifact",
     "html_sections_to_artifact",
+    "html_sections_to_params",
 )
 
 PAGE = "<html><head><title>T</title></head><body><main><p>Caf\xe9 \u2014 \u201cquoted\u201d</p></main></body></html>"
@@ -686,6 +689,127 @@ class TestHtmlSections:
         assert refused.error_code == "artifact_overwritten"
         assert rewritten.error_code is None
         assert artifact_text(tmp_path, "text.txt") == "Overview\n\nWhat it is.\n"
+
+
+NAVIGATED = (
+    "<html><body><div><nav class='menu'><p>Theme</p><nav class='inner'><ul><li><a href='#a'>Removed</a></li>"
+    "</ul></div>"
+    "<p>Intro.</p>"
+    "<ul><li><a href='#removed'>Removed</a><ul><li><a href='#optparse'><code>optparse</code></a></li></ul></li>"
+    "<li><a href='#new'>New</a></li></ul>"
+    "<h2>Removed</h2><ul><li><code>aifc</code> is removed, see <a href='#pep'>PEP 594</a>.</li></ul>"
+    "<ul><li><a href='https://example.org/'>External</a></li></ul>"
+    "</body></html>"
+)
+
+
+class TestDroppingNavigation:
+    def test_nav_and_lists_of_in_page_links_are_left_out_on_request(self):
+        _, text = extract_html_text(NAVIGATED, ("body",), drop_navigation=True)
+
+        assert text == "Intro.\n\nRemoved\n\naifc is removed, see PEP 594.\n\nExternal"
+
+    def test_the_page_reads_as_before_by_default(self):
+        _, text = extract_html_text(NAVIGATED, ("body",))
+
+        assert "Theme" in text and "optparse" in text
+
+    def test_a_nav_the_markup_never_closes_ends_with_its_parent(self):
+        """A page whose menus leave 'nav' open must not lose its content to them."""
+
+        html = "<body><div><nav><a href='/'>Home</a></div><main><p>Content.</p></main></body>"
+
+        assert extract_html_text(html, ("main",), drop_navigation=True) == ("main", "Content.")
+
+    def test_a_list_the_markup_never_closes_is_kept(self):
+        html = "<body><p>Before.</p><ul><li><a href='#x'>X</a>"
+
+        assert extract_html_text(html, ("body",), drop_navigation=True)[1] == "Before.\n\nX"
+
+    def test_the_text_function_takes_the_option(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, NAVIGATED))
+
+        html_text_to_artifact(source_artifact_name="page", artifact_name="text", state=state, drop_navigation=True)
+
+        assert "optparse" not in artifact_text(tmp_path, "text.txt")
+
+    def test_the_outline_and_the_sections_take_the_option(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, NAVIGATED))
+
+        html_outline_to_artifact(
+            source_artifact_name="page", artifact_name="outline", state=state, drop_navigation=True
+        )
+        html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=[0], state=state, drop_navigation=True
+        )
+
+        assert artifact_text(tmp_path, "outline.txt") == "0. (text before the first heading)\n1. Removed\n"
+        assert artifact_text(tmp_path, "text.txt") == "Intro.\n"
+
+
+class TestHtmlSectionsToParams:
+    def test_the_numbers_and_the_texts_are_written_in_the_same_order(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+
+        result = html_sections_to_params(
+            source_artifact_name="page", numbers_param_name="numbers", texts_param_name="texts", state=state
+        )
+
+        assert result.error_code is None
+        assert result.output_text == "5"
+        numbers, texts = result.param_writes["numbers"], result.param_writes["texts"]
+        assert numbers.value == deque([0, 1, 2, 3, 4])
+        assert texts.value == deque(
+            [
+                "Read this first.",
+                "Overview\n\nWhat it is.",
+                "Request Methods\n\nGET and POST.\n\nSafe methods\n\nGET is safe.",
+                "Part two\n\nBetween.",
+                "Status Codes\n\n200 and 404.",
+            ]
+        )
+        assert numbers.allow_overwrite is True and texts.allow_overwrite is True
+
+    def test_the_numbers_are_those_the_sections_function_accepts(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, SECTIONED))
+        numbers = html_sections_to_params(
+            source_artifact_name="page", numbers_param_name="numbers", texts_param_name="texts", state=state
+        ).param_writes["numbers"]
+
+        result = html_sections_to_artifact(
+            source_artifact_name="page", artifact_name="text", sections=list(numbers.value), state=state
+        )
+
+        assert result.error_code is None
+
+    def test_a_page_with_no_heading_is_one_section_0(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><p>Only text.</p></main>"))
+
+        result = html_sections_to_params(
+            source_artifact_name="page", numbers_param_name="numbers", texts_param_name="texts", state=state
+        )
+
+        assert result.output_text == "1"
+        assert result.param_writes["numbers"].value == deque([0])
+
+    def test_a_section_with_no_text_is_left_out(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main><h2></h2><h2>Full</h2><p>x</p></main>"))
+
+        result = html_sections_to_params(
+            source_artifact_name="page", numbers_param_name="numbers", texts_param_name="texts", state=state
+        )
+
+        assert result.param_writes["numbers"].value == deque([2])
+
+    def test_an_empty_container_is_the_error_of_the_text_function(self, build_state, tmp_path):
+        state = build_state(html_artifact(tmp_path, "<main> </main>"))
+
+        result = html_sections_to_params(
+            source_artifact_name="page", numbers_param_name="numbers", texts_param_name="texts", state=state
+        )
+
+        assert result.error_code == HTML_TEXT_EMPTY
+        assert result.param_writes == {}
 
 
 class TestItLoadsAsAnExternalModule:

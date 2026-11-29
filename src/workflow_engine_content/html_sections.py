@@ -12,17 +12,20 @@ chosen by its number, never by its heading text, which a model may reword.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Final
 
+from workflow_engine.collection_param_handlers import WriteParamMode
 from workflow_engine.exceptions import FunctionRuntimeError
 from workflow_engine.models.state import StateReadOnlyView
-from workflow_engine.output import ActionNodeOutput
+from workflow_engine.output import ActionNodeOutput, ParamWrite
 from workflow_engine.registry.function_registry import register_function
 from workflow_engine.validators.functions_validators import not_empty_str_arg_validator
 from workflow_engine_content._artifact_write import write_text_artifact
 from workflow_engine_content.html_text import (
+    DROP_NAVIGATION_HELP,
     HEADING_END,
     HEADING_START,
     HEADINGS,
@@ -87,10 +90,15 @@ def _split(pieces: Pieces, level: int) -> list[_Section]:
 
 
 def _read_sections(
-    function_name: str, source_artifact_name: str, tags: object, heading_tag: object, state: StateReadOnlyView
+    function_name: str,
+    source_artifact_name: str,
+    tags: object,
+    heading_tag: object,
+    state: StateReadOnlyView,
+    drop_navigation: bool = False,
 ) -> tuple[str, list[_Section]] | ActionNodeOutput:
     level = _heading_level(heading_tag, function_name)
-    container = read_container(source_artifact_name, tags, state)
+    container = read_container(source_artifact_name, tags, state, drop_navigation)
     if isinstance(container, ActionNodeOutput):
         return container
     tag, pieces = container
@@ -121,6 +129,7 @@ def html_outline_to_artifact(
     artifact_path: Annotated[str | Path | None, "Path to the artifact"] = None,
     artifact_description: Annotated[str | None, "Description of the artifact"] = None,
     allow_overwrite: Annotated[bool, "Rewrite the artifact this name already registers at the same path"] = False,
+    drop_navigation: Annotated[bool, DROP_NAVIGATION_HELP] = False,
 ) -> ActionNodeOutput:
     """Write the outline of an HTML page: one line per section, its number and its heading.
 
@@ -137,9 +146,10 @@ def html_outline_to_artifact(
     'html_text_invalid_tags', 'html_text_no_tag', 'html_text_empty' for a container with no visible
     text, 'artifact_overwritten', 'artifact_path_conflict' and 'html_text_write_error'. A
     'heading_tag' other than h1 to h6 fails the run. 'allow_overwrite' works as on the sibling
-    components: it rewrites only the artifact the name already registers at the same path.
+    components: it rewrites only the artifact the name already registers at the same path, and
+    'drop_navigation' leaves out navigation as 'html_text_to_artifact' does.
     """
-    read = _read_sections("html_outline_to_artifact", source_artifact_name, tags, heading_tag, state)
+    read = _read_sections("html_outline_to_artifact", source_artifact_name, tags, heading_tag, state, drop_navigation)
     if isinstance(read, ActionNodeOutput):
         return read
     tag, sections = read
@@ -195,6 +205,7 @@ def html_sections_to_artifact(
     artifact_path: Annotated[str | Path | None, "Path to the artifact"] = None,
     artifact_description: Annotated[str | None, "Description of the artifact"] = None,
     allow_overwrite: Annotated[bool, "Rewrite the artifact this name already registers at the same path"] = False,
+    drop_navigation: Annotated[bool, DROP_NAVIGATION_HELP] = False,
 ) -> ActionNodeOutput:
     """Write the text of the sections of an HTML page named by their numbers in its outline.
 
@@ -207,13 +218,14 @@ def html_sections_to_artifact(
     carries no text, 'html_sections_out_of_range'; and an empty list 'html_sections_none_chosen', a
     step's way of choosing nothing on the page. The output text is the numbers written, separated by
     a comma and a space.
-    The other codes are those of 'html_outline_to_artifact'. 'allow_overwrite' works as on the
-    sibling components.
+    The other codes are those of 'html_outline_to_artifact'. 'allow_overwrite' and
+    'drop_navigation' work as on the sibling components; the numbers mean what an outline read with
+    the same 'drop_navigation' lists.
     """
     chosen = _chosen_numbers(sections)
     if isinstance(chosen, ActionNodeOutput):
         return chosen
-    read = _read_sections("html_sections_to_artifact", source_artifact_name, tags, heading_tag, state)
+    read = _read_sections("html_sections_to_artifact", source_artifact_name, tags, heading_tag, state, drop_navigation)
     if isinstance(read, ActionNodeOutput):
         return read
     tag, page_sections = read
@@ -242,4 +254,54 @@ def html_sections_to_artifact(
         write_error_code=HTML_TEXT_WRITE_ERROR,
         output_text=numbers,
         allow_overwrite=allow_overwrite,
+    )
+
+
+@register_function(
+    decorators=[
+        not_empty_str_arg_validator({"source_artifact_name": 0, "numbers_param_name": 1, "texts_param_name": 2})
+    ],
+    summary="Write the numbers and the texts of the sections of an HTML artifact to two deque parameters",
+)
+def html_sections_to_params(
+    source_artifact_name: Annotated[str, "Name of the artifact holding the HTML page"],
+    numbers_param_name: Annotated[str, "Name of the deque parameter the section numbers are written to"],
+    texts_param_name: Annotated[str, "Name of the deque parameter the section texts are written to, in the same order"],
+    state: Annotated[StateReadOnlyView, "Read-only state view used to access parameters and artifacts"],
+    tags: Annotated[
+        list[str] | None, "Ordered tag names; the first that occurs holds the sections. Default: main, article, body"
+    ] = None,
+    heading_tag: Annotated[str, "The heading tag that cuts the page into sections, h1 to h6. Default: h2"] = (
+        DEFAULT_HEADING_TAG
+    ),
+    drop_navigation: Annotated[bool, DROP_NAVIGATION_HELP] = False,
+) -> ActionNodeOutput:
+    """Read a page once and write every section of its outline to two deques, for a loop over them.
+
+    The page is cut as 'html_outline_to_artifact' cuts it, so the numbers are those its outline
+    lists and 'html_sections_to_artifact' accepts. The first deque holds the numbers in document
+    order, the second the text of each section in the same order, rendered as
+    'html_text_to_artifact' renders it, its heading as its first line. A loop pops one item from
+    each per pass and decides on the section by its text, with no parse of the page per section.
+    A section whose text is empty is left out of both. Both parameters are written over on every
+    call, since one pair of queues serves every page of an outer loop.
+    The output text is the number of sections written; a page with no heading of the level has one,
+    its whole text as section 0.
+    The codes are those of 'html_outline_to_artifact' that do not concern writing an artifact:
+    'artifact_not_found', 'html_text_read_error', 'html_text_invalid_tags', 'html_text_no_tag' and
+    'html_text_empty'. A 'heading_tag' other than h1 to h6 fails the run.
+    """
+    read = _read_sections("html_sections_to_params", source_artifact_name, tags, heading_tag, state, drop_navigation)
+    if isinstance(read, ActionNodeOutput):
+        return read
+    _, sections = read
+    numbers = [number for number in _numbers_of(sections) if sections[number].text]
+    return ActionNodeOutput(
+        output_text=str(len(numbers)),
+        param_writes={
+            numbers_param_name: ParamWrite(mode=WriteParamMode.SET, value=deque(numbers), allow_overwrite=True),
+            texts_param_name: ParamWrite(
+                mode=WriteParamMode.SET, value=deque(sections[number].text for number in numbers), allow_overwrite=True
+            ),
+        },
     )
