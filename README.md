@@ -21,15 +21,18 @@ The run walks `examples/` and exports two deliverables into `out/reports/`: a fl
 and a report with one table per folder. Its walkthrough is
 [`examples/folder-inventory-to-csv.md`](examples/folder-inventory-to-csv.md).
 
-The same run, and a run of `approve-and-copy` paused on its question and then answered, can be read
-without a clone: the [demonstration page](https://vlsobprojects.github.io/workflow-engine/) publishes
-the report each session wrote in CI, and the two deliverables of the inventory as the run exported
-them. It is rewritten by hand, by the `Demonstration` workflow in `.github/workflows/demo.yml`, and
-calls no model. Beside it, every run of the `Documentation digest` workflow in
+The same run, and a run of `approve-and-copy` paused on its question and then answered both ways,
+can be read without a clone: the [demonstration site](https://vlsobprojects.github.io/workflow-engine/)
+opens on one real run played step by step and gives every demonstration a page of its own, with the
+report each session wrote in CI and the two deliverables of the inventory as the run exported them.
+The reports are rewritten by hand, by the `Demonstration` workflow in `.github/workflows/demo.yml`,
+which calls no model. Beside them, every run of the `Documentation digest` workflow in
 `.github/workflows/digest.yml` — started by hand with a scenario (`judged`, `refined` or `simple`),
 the pages and a goal — publishes a page of its own with the digest as PDF and Markdown and the run
-report of its session, read by a model on the owner's server. Both write the `gh-pages` branch the
-site is served from.
+report of its session, read by a model on the owner's server; the
+[digests](https://vlsobprojects.github.io/workflow-engine/digest/) page sets the scenarios run on the
+same pages side by side and lists every run. Both write the `gh-pages` branch the site is served
+from, and `.github/scripts/pages_index.py` computes the site's pages from the published reports.
 
 **Status: in progress, not released.**
 
