@@ -62,7 +62,7 @@ run the chosen assignment on sites and goals the definitions were not tuned on.
 - A run command outside the repository takes the scenario, the server's address, the goal and the
   pages, checks the server holds the models, writes the configuration and delivers the Markdown and
   the PDF. Four runs on new sites, each completed: errors and timeouts of HTTP requests over three
-  client libraries (judged, 104 s), breaking changes over three release announcements (refined,
+  client libraries (judged, 104 s, still with the `qwen3.8:27b` worker), breaking changes over three release announcements (refined,
   304 s), restart policies of two container systems (whole page, 50 s), limits of two databases
   (judged, 71 s). The figures checked by hand matched their pages.
 - `src/workflow_engine_providers/example_config.json` names the roles `judge` and `worker` with the

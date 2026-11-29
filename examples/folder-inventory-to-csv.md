@@ -287,3 +287,16 @@ workflow-engine run --workflow-file examples/folder-inventory-to-csv-chunked.jso
 Ends with end of workflow and the `file_scan_table` CSV; failure under `description_unavailable`,
 `chunk_too_large`, `parts_too_large`, `parts_not_collected`, or the `pretty_table_*` codes of the
 base.
+
+## Measured
+
+The base definition calls no model. The three variants were measured on 2026-08-25 on a local
+workstation (LM Studio) as a functional check; no model is recommended for them. Every row is in "Live measurements" in [`README.md`](README.md#live-measurements); the findings
+are in session [`2026-08-25-implementation-3`](../docs/sessions/2026-08-25-implementation-3_handoff.md).
+
+| Variant | Models (role: model) | Window | Time per run | Outcome |
+| --- | --- | --- | --- | --- |
+| `described` | `DESCRIBE`: `liquid/lfm2.5-1.2b` | 8k | 12.4 s, three calls | completed |
+| `tiered` | `DESCRIBE`: `liquid/lfm2.5-1.2b`; `PROPOSE`: `mistralai/ministral-3-3b` | 8k | 68.5 s and 80.2 s over two runs | completed; a proposal a person can act on; the two models never resident at once |
+| `tiered` | `DESCRIBE`: `liquid/lfm2.5-1.2b`; `PROPOSE`: `google/gemma-4-12b-qat` | — | over 600 s | not finished: both models resident at once |
+| `chunked` | all nodes: `liquid/lfm2.5-1.2b` | 4k | 22.3 s, 16 calls | completed; a 24000-character file refused under `context_overflow` and described in 13 parts |

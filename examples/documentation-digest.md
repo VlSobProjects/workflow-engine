@@ -275,6 +275,47 @@ when the model refuses `REFINE` or `FINAL` as too large, under `refine_unavailab
 | `documentation-digest-judged` | One judge call per section, then one summary call over the chosen sections | Pages that mix the goal with much else: the summary reads only what the judge kept |
 | `documentation-digest-refined` | One judge call per section, then one rewrite per chosen section and one final call | The detailed digest: every chosen section gets a call of its own, at about twice the time of the judged one; its prompts are small enough for a processor-only host |
 
+## Measured
+
+Measured on 2026-11-29 on a server with a 36 GB GPU (Ollama, through `openai_compatible`), over four
+pages and two collection goals: A, API changes and incompatibilities; B, requirements, limits and
+error conditions. Every row of the measurement is in "Live measurements" in
+[`README.md`](README.md#live-measurements); the findings are in session
+[`2026-11-29-investigation-1`](../docs/sessions/2026-11-29-investigation-1_handoff.md).
+
+The recommended model of every role:
+
+| Definition | Role | Model | Class |
+| --- | --- | --- | --- |
+| `documentation-digest` | `local` | `gemma4:26b` | 26B mixture of experts, q8 |
+| `documentation-digest-judged` | `judge` | `qwen3:4b-instruct-2507` | 4B, q8 |
+| `documentation-digest-judged` | `worker` | `gemma4:31b`; `qwen3.8:27b` the faster alternative | 31B dense; 27B dense |
+| `documentation-digest-refined` | `judge` | `qwen3:4b-instruct-2507` | 4B, q8 |
+| `documentation-digest-refined` | `worker` | `gemma4:31b` | 31B dense |
+
+The headline figures, goal A / goal B:
+
+| Definition | Worker | Time for four pages | Claims supported |
+| --- | --- | --- | --- |
+| `documentation-digest` | `gemma4:26b` | 2.4 / 2.4 min | — |
+| `documentation-digest-judged` | `gemma4:31b` | 5.9 / 3.7 min | 88 % |
+| `documentation-digest-judged` | `qwen3.8:27b` | 4.9 / 3.1 min | 85 % |
+| `documentation-digest-refined` | `gemma4:31b` | 11.4 / 8.2 min | 84 % |
+
+- The times of the judged and refined rows were taken with the `qwen3:4b` q4 judge. The q8 judge
+  chose 22 of the 24 sections carrying change markers on goal A and kept the blog post on goal B,
+  which the q4 build dropped.
+- A claim counts as supported when a model check against the page's paragraphs confirmed it. No
+  report of `gemma4:31b` held a wrong statement.
+- The refined entries of `gemma4:31b` ran 225 to 300 words against about 300; those of
+  `qwen3.8:27b` up to 590.
+- `qwen3.8:27b` stays resident beside the judge; `gemma4:26b` and the judge switch at the phase
+  boundary.
+- Reasoning was off on every call through `body_fields` (`"reasoning_effort": "none"`) in the provider
+  options, as `src/workflow_engine_providers/example_config.json` shows; no definition names it.
+- Processor-only hosts (LM Studio) serve functional runs with one small model, `qwen3-4b` or
+  `qwen3-8b`: the judged and refined digests took 33 min to 4.6 h a run there.
+
 ## What the tests cover
 
 `tests/test_adr023_digest_example.py` runs the three shipped definitions end to end on the `fake`
