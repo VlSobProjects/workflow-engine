@@ -1,0 +1,9 @@
+From: Northwind Fibre support <support@northwind-fibre.example>
+Subject: Your request has been registered
+
+Dear Mr Castro,
+
+we registered your report about the connection speed as TCK-52064. Please run the speed test over
+a cable and send us the result.
+
+Northwind Fibre support

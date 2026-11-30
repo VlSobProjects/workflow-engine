@@ -1,0 +1,8 @@
+From: Northwind Fibre support <support@northwind-fibre.example>
+Subject: Your request has been registered
+
+Dear Ms Holm,
+
+we registered your request for a replacement cable as TCK-50433 and will send the cable this week.
+
+Northwind Fibre support

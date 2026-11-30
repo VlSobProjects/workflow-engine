@@ -290,6 +290,53 @@ def read_text_file(
     )
 
 
+@register_function(
+    decorators=[not_empty_str_arg_validator({"param_name": 1})],
+    summary="Reads the lines of a text file into a list parameter.",
+)
+def read_lines_to_list(
+    file_path: Annotated[str | Path, "Path to the file to read"],
+    param_name: Annotated[str, "Name of the list parameter the lines are written to"],
+    encoding: Annotated[str, "Encoding the file is read with, 'utf-8' by default"] = "utf-8",
+) -> ActionNodeOutput:
+    """Read a text file as a list of its lines and put it on the bus under 'param_name'.
+
+    This is how a list kept in a file reaches the bus: the identifiers a run may accept, the names
+    a branch handles. A guard such as 'is_output_in_collection' then checks a value against it, so
+    what a model answered is confirmed by a list the model never saw.
+
+    Each line is stripped of the white space around it, and a line left empty is dropped; the order
+    of the file is kept, and a line that occurs twice stays twice. The parameter is overwritten on
+    every call. The output text is the number of lines kept, so a guard can route on an empty list.
+
+    A file that does not exist returns the error code 'file_not_found', a file that does not decode
+    with the given encoding 'file_not_text', and any other read failure 'file_read_error', as
+    'read_text_file' does.
+    """
+    path = Path(file_path)
+    if not path.is_file():
+        return ActionNodeOutput(
+            output_text="", error_code=FILE_NOT_FOUND, error_msg=f"File '{path.as_posix()}' does not exist"
+        )
+    try:
+        text = path.read_text(encoding=encoding)
+    except (UnicodeDecodeError, LookupError) as e:
+        return ActionNodeOutput(
+            output_text="",
+            error_code=FILE_NOT_TEXT,
+            error_msg=f"File '{path.as_posix()}' does not read as text in '{encoding}': {e}",
+        )
+    except OSError as e:
+        return ActionNodeOutput(
+            output_text="", error_code=FILE_READ_ERROR, error_msg=f"File '{path.as_posix()}' could not be read: {e}"
+        )
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return ActionNodeOutput(
+        output_text=str(len(lines)),
+        param_writes={param_name: ParamWrite(mode=WriteParamMode.SET, value=lines, allow_overwrite=True)},
+    )
+
+
 def _text_chunks(text: str, chunk_size: int) -> list[str]:
     """Cut a text into pieces of at most 'chunk_size' characters, on a line boundary where there is one.
 

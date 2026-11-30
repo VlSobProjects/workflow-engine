@@ -1,0 +1,9 @@
+From: Northwind Fibre support <support@northwind-fibre.example>
+Subject: Your request has been registered
+
+Dear Mr Lind,
+
+thank you for your message about the router that reboots. We registered it as TCK-49921 and a
+technician will call you to arrange a visit.
+
+Northwind Fibre support

@@ -10,6 +10,7 @@ and each has its own walkthrough beside it.
 | `approve-and-copy.json` | Asks for a decision, and copies the file only if the answer approves it | yes | [approve-and-copy.md](approve-and-copy.md) |
 | `reorganize-folder.json` | Audits a folder tree — hashes, duplicate groups, a category per file — and delivers a reorganization plan as prose and as a moves dictionary | no | [reorganize-folder.md](reorganize-folder.md) |
 | `documentation-digest.json` | Fetches a list of public pages, has a model collect from each what serves a goal, and delivers one PDF of an entry per page under a title and an opening the model writes | no | [documentation-digest.md](documentation-digest.md) |
+| `support-ticket-triage.json` | Reads requests to a support desk and names the ticket each is about: a model reads, code confirms the identifier it named against the messages and the list of known tickets, a model that asks for more is given the next earlier message, and a request left undecided is handed to a person with the reason | no | [support-ticket-triage.md](support-ticket-triage.md) |
 
 `folder-inventory-to-csv` ships in three named variants beside the base definition. A variant is a
 run of its own, not a mode of one file, and the three are covered by the one walkthrough of the
@@ -40,8 +41,8 @@ template they vary — the "Variants" section of
 - None of them reports success without its result: a node that cannot produce what the run declares
   fails under its own error code, and the run ends as a failed workflow.
 
-The three variants of `folder-inventory-to-csv`, `reorganize-folder`, and `documentation-digest`
-with its two variants add one condition the others do not have: they call a model, so the engine configuration file has to name a provider before any of
+The three variants of `folder-inventory-to-csv`, `reorganize-folder`, `documentation-digest`
+with its two variants, and `support-ticket-triage` add one condition the others do not have: they call a model, so the engine configuration file has to name a provider before any of
 them runs. What that takes is in "Calling a model" in the root [`README.md`](../README.md), and
 what these definitions expect of it is in the walkthrough. Under `pytest` they run on the `fake`
 adapter and reach no network. `documentation-digest` and its variants also need the content add-on
@@ -67,9 +68,15 @@ stays outside the repository. A row is added by the session that measured it, ne
 - `—` marks a field the session note does not state.
 - The `claude_cli` rows of 2026-11-30 cover two pages and one collection goal, the restart policies
   of two container systems.
+- The `support-ticket-triage` rows cover the twelve requests kept in `examples/data/support-requests/`;
+  the outcome counts the requests that ended as the data plants them.
 
 | Date | Template | Host class | Models (role: model) | Runs | Time per run | Outcome | Session |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-01 | `support-ticket-triage` | a model behind a subscription, through the `claude` command (`claude_cli`) | all nodes: `sonnet`, answered by `claude-sonnet-5-5` | 1 | 128 s | completed; 12 of 12 requests as planted, none wrongly confirmed; 18 calls | [2026-12-01-implementation-1](../docs/sessions/2026-12-01-implementation-1_handoff.md) |
+| 2026-12-01 | `support-ticket-triage` | a model behind a subscription, through the `claude` command (`claude_cli`) | all nodes: `haiku`, answered by `claude-haiku-5-5` | 1 | 144 s | completed; 10 of 12 as planted, none wrongly confirmed; one request that refers to a case called new; 17 calls | [2026-12-01-implementation-1](../docs/sessions/2026-12-01-implementation-1_handoff.md) |
+| 2026-12-01 | `support-ticket-triage` | processor-only host (Ollama, through `ollama`) | all nodes: `ministral-3:3b` | 1 | 203 s | completed; 9 of 12 as planted, one wrongly confirmed — the request about two tickets; two requests that refer to a case called new; 15 calls | [2026-12-01-implementation-1](../docs/sessions/2026-12-01-implementation-1_handoff.md) |
+| 2026-12-01 | `support-ticket-triage` | processor-only host (Ollama, through `ollama`) | all nodes: `qwen2.5:1.5b` | 1 | 29 s | completed; 7 of 12 as planted, one wrongly confirmed; four misses ended in the handover, code refusing identifiers that were not in the text; 18 calls | [2026-12-01-implementation-1](../docs/sessions/2026-12-01-implementation-1_handoff.md) |
 | 2026-11-30 | `documentation-digest-refined`: restart policies of two container systems | a model behind a subscription, through the `claude` command (`claude_cli`) | judge and worker: `sonnet`, answered by `claude-sonnet-5-5` | 1 | 148 s | completed; 29 calls of one turn each, none retried — 15 judge, 11 rewrite, 2 final, 1 editor; two entries, 1050 words | [2026-11-30-investigation-1](../docs/sessions/2026-11-30-investigation-1_handoff.md) |
 | 2026-11-30 | `documentation-digest`: restart policies of two container systems | a model behind a subscription, through the `claude` command (`claude_cli`) | all nodes: `sonnet`, answered by `claude-sonnet-5-5` | 1 | 23 s | completed; 3 calls of one turn each, none retried; the `json` replies bound from the text with no constraint applied | [2026-11-30-implementation-5](../docs/sessions/2026-11-30-implementation-5_handoff.md) |
 | 2026-11-29 | `documentation-digest`, new site from CI: limits of two databases, the same pages and goal for all three | 36 GB GPU server (Ollama), called from a GitHub-hosted runner | all nodes: `gemma4:26b` MoE q8 | 1 | 50 s | completed; published on the demonstration site | [2026-11-29-maintenance-1](../docs/sessions/2026-11-29-maintenance-1_handoff.md) |

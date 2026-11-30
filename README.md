@@ -42,9 +42,9 @@ from, and `.github/scripts/pages_index.py` computes the site's pages from the pu
   and read commands (`show-state`, `show-journal`, `show-records`); `show-definition`, the process a
   definition resolves to with the hash that identifies it; a `report` command writing one
   self-contained HTML account of a session — graph, path, parameters, artifacts; a self-describing
-  component help (`help-components`); four shipped example workflows.
-- Not done: the exit scenario of the current phase — load-test triage hand-built and run on captures
-  of a real system under test; agent-assisted authoring measured across vendors (next phase); a
+  component help (`help-components`); six shipped example workflows.
+- Not done: the analysis of a load test, built in a project of its own on captures of a real system
+  under test; agent-assisted authoring measured across vendors (next phase); a
   release — no package on an index and no delivery channel, so the engine runs from a clone.
 
 **Where to read next:** the architecture as it is in
@@ -116,7 +116,7 @@ writing the deliverable, with `pretty_table_write_error` and an `[Errno 2]` mess
 
 ## Running the examples
 
-`examples/` ships five validated templates, each with its own walkthrough:
+`examples/` ships six validated templates, each with its own walkthrough:
 
 | Template | What it does | Waits for an answer |
 | --- | --- | --- |
@@ -125,6 +125,7 @@ writing the deliverable, with `pretty_table_write_error` and an `[Errno 2]` mess
 | [`approve-and-copy`](examples/approve-and-copy.md) | Asks for a decision, and copies the file only if the answer approves it | yes |
 | [`reorganize-folder`](examples/reorganize-folder.md) | Audits a folder tree — hashes, duplicate groups, a category per file — and delivers a reorganization plan as prose and as a moves dictionary | no |
 | [`documentation-digest`](examples/documentation-digest.md) | Fetches a list of public pages, has a model collect from each what serves a goal, and delivers one PDF digest | no |
+| [`support-ticket-triage`](examples/support-ticket-triage.md) | Reads requests to a support desk and names the ticket each is about: a model reads, code confirms the identifier against the text and the known tickets, and what stays undecided is handed to a person with the reason | no |
 
 `folder-inventory-to-csv` ships in three named variants beside its base definition — `described`,
 `tiered` and `chunked` — in which a model writes what each file contains, proposes what to do with

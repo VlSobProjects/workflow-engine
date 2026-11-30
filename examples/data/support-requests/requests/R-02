@@ -1,0 +1,11 @@
+From: Tomas Vrana <t.vrana@mail.example>
+Subject: Invoice shows the old tariff
+
+Good morning,
+
+I am writing about TCK-51790: the invoice for this month still shows the old tariff. To be clear,
+this is not the router problem from spring, TCK-48302, which you solved and which is fine now.
+
+Please correct the invoice.
+
+Tomas Vrana

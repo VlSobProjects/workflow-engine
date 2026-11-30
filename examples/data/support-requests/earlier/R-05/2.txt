@@ -1,0 +1,9 @@
+From: Northwind Fibre support <support@northwind-fibre.example>
+Subject: Moving the connection
+
+Dear Ms Novak,
+
+we planned the move of your connection to the new address for Monday morning. Your case number is
+TCK-47650; please name it when you write to us.
+
+Northwind Fibre support
