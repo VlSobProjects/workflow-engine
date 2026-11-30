@@ -1,10 +1,10 @@
 # ADR 028: A command-line agent run headless as a provider — one turn, no tools
 
 ## Status
-Implementing
+Accepted
 
 ## Active branch
-`feature/adr_028-command-line-agent-provider`
+—
 
 ## Context
 
@@ -183,6 +183,7 @@ Not this decision. The note keeps its options; it is built when a scenario asks.
 - Supersedes nothing.
 
 ## Implementation notes
+- Implementation branch: `feature/adr_028-command-line-agent-provider`, merged into `development` on 2026-11-30.
 - Built in session `2026-11-30-implementation-5` as `src/workflow_engine_providers/claude_cli.py`,
   with its tests on a scripted process (`tests/fixtures/scripted_command.py`); the tests never reach
   the command.
@@ -211,6 +212,8 @@ Not this decision. The note keeps its options; it is built when a scenario asks.
   the text at the first attempt.
 
 ## Change log
+- 2026-11-30: Accepted on `development` at the merge, with the evidence of the Consumer section in the
+  implementation notes.
 - 2026-11-30: amended in session `2026-11-30-implementation-5` with what the build settled: the
   system prompt as a file, the model and the effort held to a name, a named credential that is not
   set, and the evidence of the freeze gate. Implementation notes rewritten to the delivered result.
