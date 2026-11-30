@@ -15,6 +15,7 @@ class CommandName(Enum):
     SHOW_PARAMETER = "show-parameter"
     SHOW_JOURNAL = "show-journal"
     SHOW_RECORDS = "show-records"
+    SHOW_DEFINITION = "show-definition"
     REPORT = "report"
     LIST_SESSIONS = "list-sessions"
     HELP_COMPONENTS = "help-components"
@@ -36,6 +37,7 @@ INFO_COMMANDS = (
     CommandName.SHOW_PARAMETER,
     CommandName.SHOW_JOURNAL,
     CommandName.SHOW_RECORDS,
+    CommandName.SHOW_DEFINITION,
     CommandName.REPORT,
     CommandName.SET_INPUT,
     CommandName.SET_LIMIT,

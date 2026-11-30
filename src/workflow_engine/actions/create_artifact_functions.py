@@ -14,7 +14,7 @@ from workflow_engine.models.state import (
     StateReadOnlyView,
 )
 from workflow_engine.output import ActionNodeOutput, ParamWrite, WorkflowArtifact
-from workflow_engine.registry.function_registry import register_function
+from workflow_engine.registry.function_registry import DefinitionFile, register_function
 from workflow_engine.text_interpolation import is_template_text, resolve_template_text, validate_template_text
 from workflow_engine.tools import render_value_as_text
 from workflow_engine.validators.functions_validators import not_empty_str_arg_validator
@@ -386,7 +386,9 @@ def _render_template_text(
 )
 def render_template_to_artifact(
     artifact_name: Annotated[str, "Name of the artifact to create"],
-    template_path: Annotated[str, "Path of the template file: absolute, or relative to the workflow definition"],
+    template_path: Annotated[
+        str, "Path of the template file: absolute, or relative to the workflow definition", DefinitionFile()
+    ],
     state: Annotated[StateReadOnlyView, "Read-only state view used to access parameters and artifacts"],
     artifact_path: Annotated[str | Path | None, "Path to the artifact"] = None,
     artifact_description: Annotated[str | None, "Description of the artifact"] = None,
@@ -438,7 +440,7 @@ def render_template_to_param(
     param_name: Annotated[str, "Name of the string parameter the rendered text is written to"],
     state: Annotated[StateReadOnlyView, "Read-only state view used to resolve references and read the parameter"],
     template_path: Annotated[
-        str | None, "Path of the template file: absolute, or relative to the workflow definition"
+        str | None, "Path of the template file: absolute, or relative to the workflow definition", DefinitionFile()
     ] = None,
     template_text: Annotated[
         str | None, "The template inline; a whole value starting 'param.'/'output.'/'artifact.' is a reference"

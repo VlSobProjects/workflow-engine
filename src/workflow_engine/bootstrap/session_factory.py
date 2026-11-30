@@ -12,7 +12,7 @@ from workflow_engine.bootstrap.config_loader import WorkflowEngineConfiguration
 from workflow_engine.exceptions import WorkflowConfigurationError, WorkflowRuntimeError
 from workflow_engine.models.state import StateModel
 from workflow_engine.models.workflow import WorkflowModel
-from workflow_engine.tools import parameter_from_dict
+from workflow_engine.tools import parameter_from_dict, parameter_from_dict_optional
 
 SESSION_DIRECTORY = "sessions"
 SESSION_FILE = "session.json"
@@ -26,6 +26,11 @@ class WorkflowSession:
     flow_id: str
     schema_version: str
     storage: MappingProxyType[str, str]
+    # The identity of the process as it was resolved when the session was created, and the version of
+    # the form the hash was taken over. None for a session older than ADR 025, and for a definition
+    # that did not build.
+    definition_hash: str | None = None
+    definition_form_version: str | None = None
 
     def create_state(self, workflow: WorkflowModel, workflow_dir: Path | None = None) -> StateModel:
         return StateModel(
@@ -56,6 +61,8 @@ class WorkflowSession:
             "flow_id": self.flow_id,
             "schema_version": self.schema_version,
             "storage": dict(self.storage),
+            "definition_hash": self.definition_hash,
+            "definition_form_version": self.definition_form_version,
         }
 
     @classmethod
@@ -67,6 +74,8 @@ class WorkflowSession:
             flow_id=parameter_from_dict(session, "flow_id", str),
             schema_version=parameter_from_dict(session, "schema_version", str),
             storage=MappingProxyType(parameter_from_dict(session, "storage", dict)),
+            definition_hash=parameter_from_dict_optional(session, "definition_hash", str),
+            definition_form_version=parameter_from_dict_optional(session, "definition_form_version", str),
         )
 
 
@@ -144,7 +153,13 @@ class WorkflowSessionsFactory:
         self.check_session(session, session_path, session_id)
         return session
 
-    def new_session(self, workflow: WorkflowModel, storage_config: MappingProxyType[str, str]) -> WorkflowSession:
+    def new_session(
+        self,
+        workflow: WorkflowModel,
+        storage_config: MappingProxyType[str, str],
+        definition_hash: str | None = None,
+        definition_form_version: str | None = None,
+    ) -> WorkflowSession:
         session_id = self._create_session_id()
         session_dir = self.session_dir(session_id)
         session_path = session_dir / SESSION_FILE
@@ -159,6 +174,8 @@ class WorkflowSessionsFactory:
                 flow_id=workflow.flow_id,
                 schema_version=workflow.schema_version,
                 storage=storage_config,
+                definition_hash=definition_hash,
+                definition_form_version=definition_form_version,
             )
             with session_path.open(mode="w", encoding="utf-8") as session_file:
                 json.dump(session.to_dict(), session_file)

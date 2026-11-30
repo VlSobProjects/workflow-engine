@@ -39,7 +39,8 @@ from, and `.github/scripts/pages_index.py` computes the site's pages from the pu
 - Works now: the graph runner with guards, validators and visit caps; persisted, resumable sessions;
   interactive `ask` nodes that pause for an answer; `llm` nodes calling a model through provider
   adapters (OpenAI-compatible, LM Studio, Ollama), with every call audited; per-visit node records
-  and read commands (`show-state`, `show-journal`, `show-records`); a `report` command writing one
+  and read commands (`show-state`, `show-journal`, `show-records`); `show-definition`, the process a
+  definition resolves to with the hash that identifies it; a `report` command writing one
   self-contained HTML account of a session — graph, path, parameters, artifacts; a self-describing
   component help (`help-components`); four shipped example workflows.
 - Not done: the exit scenario of the current phase — load-test triage hand-built and run on captures
@@ -547,6 +548,58 @@ command success and `4` on an unresolvable session or name.
   the same way. This is where the history of a loop survives: the state keeps one slot per node and
   the next visit overwrites it. Like the journal, a record names a value and never carries it.
 
+### The process a definition resolves to
+
+A definition file is not yet the process the engine runs: the engine fills what the file leaves out —
+a node's `max_attempts`, the `format` of an `llm` node, an argument a function defaults — and expands
+`validators` into leading failure transitions. `show-definition` prints the process as the engine
+built it, the resolved definition:
+
+```
+workflow-engine show-definition --workflow-file my_flow.json
+workflow-engine show-definition --session-id <SESSION_ID>
+```
+
+The first form starts no session and writes nothing, so it also checks that a definition builds: one
+that does not is a command error, exit `4`, with the configuration errors a run would have reported.
+The second resolves the definition a session runs, the same answer on every storage backend. Both
+are info commands. The plain output names the hash and one line per node; `--json` carries the form:
+
+- `form_version` — the version of the form itself, `1`;
+- `process` — `schema_version`, `flow_id`, `start_node_id`, `inputs`, `deliverables`, every node and
+  `files`. A node carries its `action`, its `parameters` with the defaults applied, `save_as`,
+  `max_attempts`, `max_visits` and its `transitions` in order, each with its `origin`
+  (`validators[0]`, `transitions[1]`), its `guard` in parts, `attempts`, and where it leads (`kind`
+  `node`, `end` or `fail`, and `target`). A reference such as `param.name` stays as written.
+  `parameters_source` is `built` when the action stated its parameters, and `written` for an external
+  action that does not, whose parameters are then the ones of the file;
+- `files` — every file a parameter names, such as a template: the node, the parameter, the path as
+  written, and `status` with `sha256`. `hashed` carries the hash of the content; `missing`, `reference`
+  (the path is a `param.` reference, known only at run time) and `unresolved` carry none;
+- `hash` — the SHA-256 of the canonical JSON of `process`: UTF-8, keys sorted, no insignificant
+  whitespace. It is the identity of the process. Two spellings of one process share it; a changed
+  parameter, a changed default of the engine and an edited template each change it;
+- `components` — every registered component the definition names: `kind`, `name`, `source` (`core` or
+  `external`), `module`, and the `distribution` that provides the module with its `name`, `version`
+  and, for an installation from a version control address, `revision`. The components stand beside
+  the hash and are not part of it, so the hash does not move with every commit of the engine.
+
+`run` and `resume` report the same identity in `data.definition`:
+
+```json
+"definition": {
+  "form_version": "1",
+  "hash": "0df9034a…",
+  "hash_at_start": "0df9034a…",
+  "form_version_at_start": "1"
+}
+```
+
+`hash` is what this call resolved and `hash_at_start` what the session was created under, kept in its
+session record. They differ when the engine or a file changed in between: the run continues, and the
+journal gains a `definition_resolution_changed` event naming both. `hash_at_start` is `null` for a
+session created before the record kept it.
+
 ### Writing a report of a session
 
 The read commands each answer one question. `report` writes one HTML document that answers them
@@ -701,6 +754,10 @@ importable, either:
 - Every parameter needs an `Annotated[<type>, "<description>"]` hint; the description surfaces in
   `help-component`.
 - The function must declare `ActionNodeOutput` as its return type and return one.
+- A parameter that names a file kept beside the workflow definition adds `DefinitionFile()`
+  (`workflow_engine.registry.function_registry`) to its hint —
+  `Annotated[str, "<description>", DefinitionFile()]` — so `show-definition` lists the file and its
+  content enters the hash of the process.
 - `help-component --component-type functions --component-name <name>` shows the registered
   contract, including whether it loaded from a core or an external module.
 

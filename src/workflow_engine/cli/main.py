@@ -19,6 +19,7 @@ from workflow_engine.cli.use_cases import (
     run_workflow,
     set_input,
     set_limit,
+    show_definition,
     show_journal,
     show_parameter,
     show_records,
@@ -278,6 +279,27 @@ def _get_command(command_name: CommandName) -> Command:
                     ),
                 ],
                 runner=show_records,
+            )
+        case CommandName.SHOW_DEFINITION:
+            return Command(
+                command=CommandName.SHOW_DEFINITION,
+                help=(
+                    "Show the resolved definition of a process: every node with its effective parameters "
+                    "and transitions, the components, and the hash that identifies the process"
+                ),
+                runner=show_definition,
+                exclusive_args=[
+                    CommandArgs(
+                        key="--workflow-file",
+                        help="Resolve this workflow file; no session is started",
+                        required=False,
+                    ),
+                    CommandArgs(
+                        key="--session-id",
+                        help="Resolve the definition this session runs",
+                        required=False,
+                    ),
+                ],
             )
         case CommandName.REPORT:
             return Command(

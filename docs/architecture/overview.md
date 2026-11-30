@@ -497,6 +497,7 @@ Next to the run files it holds `session.json`, the session record. See ADR 004.
 | `work_dir` | The session directory itself |
 | `flow_id`, `schema_version` | The workflow the session was started from |
 | `storage` | The storage settings the session was created with |
+| `definition_hash`, `definition_form_version` | The hash of the process as it was resolved when the session was created, and the version of the form it was taken over (ADR 025); absent from a session created before them, `null` for a definition that did not build |
 | `timestamp` | When the session was created |
 
 The record is written once, when the session is created, and is never rewritten.
@@ -598,6 +599,8 @@ written in, rather than as the Python repr `str()` would produce (ADR 016).
   `--node`;
 - `show-records` to read the node records of a session, one per concluded node visit, bounded and
   filtered the same way;
+- `show-definition` to print the resolved definition of a definition file, with no session, or of
+  the process a session runs (see "Resolved definition");
 - `report` to write one self-contained HTML document of a session, into its directory or to
   `--output`, with `--no-values` leaving the values out (see "Session report");
 - `list-sessions` to list sessions discoverable under the configured `work_dir`;
@@ -659,6 +662,43 @@ session, the records say what the run did — and the two are never bookkept twi
 All five are info commands: they report `workflow_status` and `event_code` informationally, exit `0`
 on command success wherever the workflow stands, and `4` on a session or a name that does not
 resolve.
+
+## Resolved definition (see ADR 025)
+
+A definition file is not the process: the engine fills what the file leaves out and expands the
+`validators` shorthand. The resolved definition is the process as built, in a published form with a
+`form_version` of its own, and `resolved_definition.py` is its only builder.
+
+- `process` holds the identity of the definition, `inputs`, `deliverables`, every node and `files`. A
+  node is its action, its effective parameters, `save_as`, `max_attempts`, `max_visits` and its
+  effective transitions in order with their origin. A guard is given in parts by `describe()`: its
+  kind, its negation, its configuration, and for a group its members.
+- Effective parameters come from the built node. `BaseAction.effective_parameters()` states what the
+  action holds after its constructor applied the defaults, and `function_executors()` names the
+  registered functions it runs; the builder adds each function with the arguments the node passes and
+  the defaults of its signature, leaving out the arguments the engine provides. An action that states
+  nothing — an external one written before this contract — is reported with its parameters as written
+  and `parameters_source: written`.
+- A function argument marked `DefinitionFile()` in its `Annotated` hint names a file of the
+  definition. Each is listed in `files` with the hash of its text, so line ends of a checkout do not
+  change it; a path given by a reference, a missing file and a relative path with no recorded
+  definition directory are listed with a status and no hash.
+- `hash` is the SHA-256 of the canonical JSON of `process` and nothing else.
+- `components` names every action, function, validator and codec the definition uses, with the
+  module that registered it and the distribution that provides the module — its version and, where
+  the installer recorded one, its revision. A module of a distribution installed in place is matched
+  by the source directory the installer recorded. The components are outside the hash.
+
+The form is built from the definition as the storage contract returns it and from the built nodes,
+never from a backend's files. The definition is read afresh for it, because a build writes into the
+configuration it is handed.
+
+`show-definition` is the read surface, an info command. `run` and `resume` carry
+`data.definition` — `form_version`, `hash`, `hash_at_start`, `form_version_at_start`. The hash at
+the start is written into the session record when the session is created. A call that resolves
+another hash under the same form version continues and journals `definition_resolution_changed` with
+both hashes before its run entry event; a definition that does not build has no hash, and its run
+reports the configuration errors as before.
 
 ## Session report (see ADR 022)
 

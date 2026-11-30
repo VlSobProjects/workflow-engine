@@ -382,6 +382,19 @@ class LlmAction(BaseAutomaticAction):
         self.constraint = self._constraint()
         validate_template_text(self.ACTION_TYPE, "prompt", self.prompt)
 
+    def effective_parameters(self) -> dict[str, object] | None:
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "prompt": self.prompt,
+            ANSWER_KEY: [declaration.to_dict() for declaration in self.declarations],
+            FORMAT_KEY: self.format,
+            CONSTRAIN_KEY: self.constraint_level.value,
+            OPTIONS_KEY: dict(self.options),
+            RECORD_KEY: self.record,
+            SAVE_CALL_AS_KEY: self.save_call_as,
+        }
+
     def _call_constraint(self) -> AnswerConstraint | None:
         """The node's constraint as one call carries it, its schema a copy of the node's own.
 

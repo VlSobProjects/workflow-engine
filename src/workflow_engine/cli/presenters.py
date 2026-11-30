@@ -106,3 +106,37 @@ def render_records_text(session_id: str, records: list[dict[str, object]], total
     lines = [f"Records of session {session_id} ({len(records)} of {total} records):"]
     lines.extend(_record_line(record) for record in records)
     return "\n".join(lines)
+
+
+def _definition_node_line(node: dict[str, object]) -> str:
+    parameters = cast(dict, node.get("parameters") or {})
+    function = parameters.get("function_name")
+    action = str(node["action"]) if function is None else f"{node['action']}:{function}"
+    targets = [
+        _record_transition_text(cast(dict, transition)) for transition in cast(list, node.get("transitions") or [])
+    ]
+    parts = [str(node["id"]), action, f"parameters {node['parameters_source']}"]
+    if targets:
+        parts.append("-> " + ", ".join(targets))
+    return "  ".join(parts)
+
+
+def render_definition_text(definition: dict[str, object]) -> str:
+    """The operator form of `show-definition`: the identity of the process and one line per node.
+
+    The whole form is the `--json` answer; this rendering is for the reader who wants to see which
+    process a hash names. A file the definition names is listed with what became of its hash. See
+    ADR 025 §3.
+    """
+    process = cast(dict, definition["process"])
+    nodes = cast(list, process["nodes"])
+    components = cast(list, definition["components"])
+    lines = [
+        f"Resolved definition of {process['flow_id']} (form {definition['form_version']})",
+        f"hash: {definition['hash']}",
+        f"start: {process['start_node_id']}  nodes: {len(nodes)}  components: {len(components)}",
+    ]
+    lines.extend(_definition_node_line(cast(dict, node)) for node in nodes)
+    for entry in cast(list, process["files"]):
+        lines.append(f"file {entry['path']} ({entry['node_id']} {entry['parameter']}): {entry['status']}")
+    return "\n".join(lines)
