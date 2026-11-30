@@ -43,8 +43,14 @@
 
 ## The consumer
 
-This is the exit scenario of phase 2: the done condition of `docs/architecture/purpose.md`
-describes this run, and the roadmap closes the phase when it passes. The recipient of the run is
+This scenario was the exit of phase 2 until session `2026-11-30-architecture-3`. It is now the
+scenario of a consumer project of its own, built where the load rig and the system under test live,
+and the gate of the publication row of the roadmap; the engine keeps this document as it keeps the
+scenario of every consumer. What follows in this section and in "The drift-B measurement" was
+written for the phase gate: the hand-build from the operator documentation alone is dropped, and the
+measurement against a declared route and verdict is the consumer project's.
+
+The done condition of `docs/architecture/purpose.md` describes this run. The recipient of the run is
 the load-testing analyst, who gets a verdict they can trust or a handover they can act on — never
 a silent stop. ADR 014 names this scenario in its `Consumer` section as its phase consumer: every
 judgment step here is an `llm` node; the evidence at that ADR's own freeze gate is the class 4

@@ -15,16 +15,21 @@ that starts it.
 | Phase | Exit scenario | State |
 | --- | --- | --- |
 | 1 | The installed `workflow-engine` command runs a shipped template end to end and exports its deliverable (ADR 001–012, `v0.1.0`) | closed at the merge of `development` into `main` after the `v0.1.0` tag (2026-08-19) |
-| 2 | The `load-test-triage` scenario, written by hand by an author deliberately working from the operator documentation alone, runs end to end on generated prepared data with a local model, its path chosen by the data, explained by the journal, and matching the numbers declared before the runs against the `fake`-adapter reference | current |
+| 2 | A shipped example of the shape `purpose.md` names, on generated data kept in the repository — code confirms what a model claimed before the report states it, a model asks for more data inside a loop the engine bounds, and a case the flow cannot decide ends in a handover that says why — runs end to end on the `fake` adapter, on a local model and through a hosted one, its path chosen by the data and explained by the journal | current |
 | 3 | Assisted authoring: blind authoring agents of different vendors, handed the same brief composed outside this repository, author a triage-class workflow through the published surfaces alone, at least one produced definition validating and running its expected path, with the divergence between agents measured by criteria declared beforehand | not started |
-| publication | The phase 2 scenario runs live against a real system under test; a version flag and a delivery channel exist | not started |
+| publication | The `load-test-triage` scenario, built in a project of its own as a consumer of the engine, runs live against a real system under test, with the route and the verdict of every variant declared before the measured runs; a version flag and a delivery channel exist | not started |
 
-The phase 2 hand-build claim carries its own evidence the way phase 3's blindness does: the session
-note of the hand-build records that the author worked from the operator documentation alone, names
-what was consulted, and records any step that needed more than it as a gap rather than patching it
-silently — including, for every mistake made on the way, whether the error text led the author to
-the fix. The claim is documentation sufficiency, not author blindness: the author knows the engine,
-and blindness is what phase 3 buys with outside agents.
+Phase 2 closes on the engine, not on one application of it. Until `2026-11-30-architecture-3` its
+exit was the `load-test-triage` scenario, built by hand from the operator documentation alone and
+measured against numbers declared beforehand. Three things changed the reasoning. The scenario was
+the gate so that real work would force the missing parts of the engine, and three consumers outside
+this repository now do that, by request letters, faster than the gate did. The analysis of a load
+test is an application of the engine in one domain, and it is built where its rig and its system
+under test live. And the hand-build claim — documentation sufficient for an author who knows the
+engine — measures less than the phase 3 claim it was the floor of. So the exit is the three paths of
+the purpose no shipped example shows yet, in one small example; the measurement of a workflow
+against a declared route and verdict moves with the scenario to its consumer project; and the
+authoring claim is phase 3's, whole.
 
 Phase 3 gates the authoring half of the done condition in `purpose.md`; its exit is an experiment
 that must be runnable, so the enforcement of the answerer/operator split stays outside the phase —
@@ -37,7 +42,12 @@ measured first — an agent skill writes a definition from the documentation pha
 it by a run, after an architecture session decides the place of a Skill in the documentation map
 (phase 2 step 18, moved here) — then ADR 019 into Implementing, the authoring surfaces (G11), the answerer/operator capability decision, the
 `workflow-authoring` scenario, the `support-intake` note as a class 2 scenario, and the drift-A
-experiment protocol.
+experiment protocol. The phase opens with the `workflow-authoring` flow as a workflow the engine
+runs: questions to an operator and nodes that write the nodes of a new definition, which is also
+what a person or an agent is shown. Whether a surface other than the command line — a web client
+over the question document of ADR 019, an installed stack with a controller
+(note `2026-11-30-installed-stack-with-a-web-controller`) — belongs to the engine, to a module beside
+it or to a project of its own is decided in this phase, against the boundary `purpose.md` draws.
 
 The publication row gates a release — a version an operator can obtain and rely on — not the
 visibility of the repository. The repository is readable in public from phase 2 on, as an engine in
@@ -54,7 +64,7 @@ measurement build, and by `2026-08-25-documentation-2`, which moved the debts, t
 a live-model rehearsal ahead of the data-generation work, and by `2026-11-21-architecture-2`, which put
 the public showcase — steps 16 to 18 — ahead of step 14 once the repository was opened for reading,
 and by `2026-11-27-architecture-1`, which put the demonstration with a model — step 19 — next and
-moved step 18 to phase 3; the session notes record why. Steps keep their numbers when the order changes.
+moved step 18 to phase 3, and by `2026-11-30-architecture-3`, which replaced the exit of the phase — steps 14 and 15 leave it, steps 20 to 22 close it; the session notes record why. Steps keep their numbers when the order changes.
 
 | # | Step | State |
 | --- | --- | --- |
@@ -75,5 +85,8 @@ moved step 18 to phase 3; the session notes record why. Steps keep their numbers
 | 17 | The public demonstration: a CI workflow started on demand runs shipped examples that need no model server and publishes their ADR 022 reports, one maintenance session after step 16 | done in `2026-11-24-maintenance-1`, first published from `44e256f` on 2026-11-25 |
 | 19 | A second public demonstration with a model: the digest of public technical documentation of the `documentation-digest-showcase` note — its open questions settled and Draft ADR 023 opened in `2026-11-27-architecture-2`, then the slice of ADR 023 it needs — fetch, the text of a page, PDF — in a second shipped add-on package, the class 4 example over it run from CI against the owner's model host and published beside the step 17 reports | ADR 023 accepted at the merge of its branch (2026-11-28), the digest run on two local models and on the remote model server; the `Documentation digest` workflow that runs a shipped digest from CI with its scenario, pages and goal and publishes each run beside the step 17 reports added in `2026-11-29-maintenance-1`; done — its first three runs, one per digest on the same pages and goal, published on 2026-11-29; the published site rebuilt as a showcase for a first-time reader, computed from the run reports, in `2026-11-29-maintenance-2` |
 | 18 | Authoring by an agent skill as the floor of the phase 3 authoring claim, not its exit | moved to phase 3 by `2026-11-27-architecture-1`, as the floor measured at its start |
-| 14 | The data-generation discussion, then the dataset variants — real captures of a system under test under a real load rig, conditions induced for real, derived variants by window selection — with the domain parsing module and the declared thresholds of the drift-B protocol now carried by the scenario body | discussion done in `2026-08-26-architecture-1`; the rig work, the captures, the parsing module and the thresholds pending |
-| 15 | Build the full exit scenario by hand on the generated variants and run the drift-B measurement that closes the phase | pending |
+| 14 | The data-generation discussion, then the dataset variants — real captures of a system under test under a real load rig, conditions induced for real, derived variants by window selection — with the domain parsing module and the declared thresholds of the drift-B protocol | discussion done in `2026-08-26-architecture-1`; the rest moved out of the phase by `2026-11-30-architecture-3`, to the consumer project that builds `load-test-triage` |
+| 15 | Build the full exit scenario by hand on the generated variants and run the drift-B measurement that closes the phase | moved out of the phase by `2026-11-30-architecture-3`: the build and the measurement belong to the consumer project, the hand-build claim is dropped |
+| 20 | The shipped example that closes the phase: requests to a support desk, generated and kept in the repository, in which a model finds the ticket a request is about, code confirms the identifier against the text and the list of known tickets, a model that could not be confirmed is given more of the correspondence inside a loop bounded by `max_visits`, and a request the flow cannot decide ends in a handover report; run on the `fake` adapter, on a local model and through `claude_cli` | pending |
+| 21 | The triage of every `open` architecture note: its phase, a promotion or a drop, as the closing rule of a phase asks | pending |
+| 22 | Close the phase: the exit example passes, the notes are triaged, `development` is merged into `main` | pending |
