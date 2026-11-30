@@ -1,10 +1,10 @@
 # ADR 026: The state at the entry of a visit
 
 ## Status
-Draft
+Implementing
 
 ## Active branch
-—
+`feature/adr_026-entry-state-of-a-visit`
 
 ## Context
 
