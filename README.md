@@ -405,6 +405,10 @@ included. What to know before using it:
   an exhausted limit was not observed: a failure the adapter does not recognize is `permanent`.
 - **A command that is not found** is a configuration error at the first call. The block's `command`
   option names another command line.
+- **Every call is a process of its own.** The command adds its own text around a prompt — about 750
+  tokens beside a prompt of one sentence — writes the whole prompt to the cache and, in the runs
+  measured, read none of it back. Two shipped digests measured through it are in
+  [`examples/documentation-digest.md`](examples/documentation-digest.md#through-a-subscription).
 
 An adapter that holds a resource is told when the run ends and decides for itself what to release.
 If releasing fails, the failure is reported under a `provider:<name>` key in the `errors` of the

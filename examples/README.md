@@ -65,9 +65,13 @@ stays outside the repository. A row is added by the session that measured it, ne
 - A template that no longer ships keeps its rows under its own name; a trial variant was built
   outside the repository for the measurement.
 - `—` marks a field the session note does not state.
+- The `claude_cli` rows of 2026-11-30 cover two pages and one collection goal, the restart policies
+  of two container systems.
 
 | Date | Template | Host class | Models (role: model) | Runs | Time per run | Outcome | Session |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-30 | `documentation-digest-refined`: restart policies of two container systems | a model behind a subscription, through the `claude` command (`claude_cli`) | judge and worker: `sonnet`, answered by `claude-sonnet-5-5` | 1 | 148 s | completed; 29 calls of one turn each, none retried — 15 judge, 11 rewrite, 2 final, 1 editor; two entries, 1050 words | [2026-11-30-investigation-1](../docs/sessions/2026-11-30-investigation-1_handoff.md) |
+| 2026-11-30 | `documentation-digest`: restart policies of two container systems | a model behind a subscription, through the `claude` command (`claude_cli`) | all nodes: `sonnet`, answered by `claude-sonnet-5-5` | 1 | 23 s | completed; 3 calls of one turn each, none retried; the `json` replies bound from the text with no constraint applied | [2026-11-30-implementation-5](../docs/sessions/2026-11-30-implementation-5_handoff.md) |
 | 2026-11-29 | `documentation-digest`, new site from CI: limits of two databases, the same pages and goal for all three | 36 GB GPU server (Ollama), called from a GitHub-hosted runner | all nodes: `gemma4:26b` MoE q8 | 1 | 50 s | completed; published on the demonstration site | [2026-11-29-maintenance-1](../docs/sessions/2026-11-29-maintenance-1_handoff.md) |
 | 2026-11-29 | `documentation-digest-refined`, new site from CI: limits of two databases, the same pages and goal for all three | 36 GB GPU server (Ollama), called from a GitHub-hosted runner | judge: `qwen3:4b-instruct-2507` q8; worker: `gemma4:31b` | 1 | 88 s | completed; published on the demonstration site | [2026-11-29-maintenance-1](../docs/sessions/2026-11-29-maintenance-1_handoff.md) |
 | 2026-11-29 | `documentation-digest-judged`, new site from CI: limits of two databases, the same pages and goal for all three | 36 GB GPU server (Ollama), called from a GitHub-hosted runner | judge: `qwen3:4b-instruct-2507` q8; worker: `gemma4:31b` | 1 | 68 s | completed; published on the demonstration site | [2026-11-29-maintenance-1](../docs/sessions/2026-11-29-maintenance-1_handoff.md) |

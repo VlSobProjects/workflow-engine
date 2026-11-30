@@ -331,6 +331,29 @@ The headline figures, goal A / goal B:
 - Processor-only hosts (LM Studio) serve functional runs with one small model, `qwen3-4b` or
   `qwen3-8b`: the judged and refined digests took 33 min to 4.6 h a run there.
 
+### Through a subscription
+
+Measured on 2026-11-30 through the `claude_cli` adapter with the model `sonnet`, over two pages and
+one goal, the restart policies of two container systems; session
+[`2026-11-30-investigation-1`](../docs/sessions/2026-11-30-investigation-1_handoff.md). The
+definitions ran unchanged, the judge and the worker seated on the same block.
+
+| Definition | Model calls | Time for two pages | Prompt / reply tokens | Time inside the calls |
+| --- | --- | --- | --- | --- |
+| `documentation-digest` | 3 | 23 s | 19651 / 1305 | 12 s |
+| `documentation-digest-refined` | 29: 15 judge, 11 rewrite, 2 final, 1 editor | 148 s | 65246 / 11350 | 87 s |
+
+- Every call was one turn and none was retried. The replies of the `json` nodes — `SUMMARIZE`,
+  `FINAL`, `COMPOSE` — were bound from the text with no constraint applied.
+- The rest of a run is the fetch, the steps done in code and the start of the command for every
+  call: 61 of the 148 seconds of the refined digest, over 29 processes.
+- The command writes the prompt of every call to the cache and read none of it back in either run:
+  each call is a process of its own. The cost it estimates at list prices was 0.09 USD for the base
+  run and 0.37 USD for the refined one; under a subscription neither is a charge.
+- A judge call of the refined digest carried about 1830 prompt tokens for a section of a few
+  paragraphs: what the command adds around a prompt weighs most where the prompts are small.
+- The claims of these two digests were not checked against their pages.
+
 ## What the tests cover
 
 `tests/test_adr023_digest_example.py` runs the three shipped definitions end to end on the `fake`
