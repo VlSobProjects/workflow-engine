@@ -31,7 +31,7 @@
   names cannot do its work (not verified). The judged and refined variants end the same way at the
   nodes they share, and under the codes their sections list.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 006, ADR 011, ADR 012, ADR 014, ADR 016, ADR 020,
-  ADR 021, ADR 023, ADR 024, ADR 028 (Draft)
+  ADR 021, ADR 023, ADR 024, ADR 028
 
 Fetches a list of public pages, has a model collect from each what serves the goal and give it a
 heading, writes one entry per page into a document whose title and opening the model writes last,
@@ -71,6 +71,21 @@ The definitions name no server-specific field. A server's switch for reasoning i
 provider block: `body_fields` is a mapping `openai_compatible` sends in the body of every call, so
 `{"reasoning_effort": "none"}` turns reasoning off for every node that names the provider. A server
 that rejects the field is given a block without it, and the definitions run unchanged.
+
+A model answered through the `claude` command under a subscription takes the same place, with no
+change to a definition:
+
+```json
+"providers": {
+  "local": {"adapter": "claude_cli", "model": "sonnet", "options": {"timeout": 300}}
+}
+```
+
+The adapter starts the command for one turn with no tools, applies no constraint — the replies of
+the `json` nodes are read from the text — and ignores a server's field such as `body_fields`. A
+limit of the subscription arrives as `rate_limited`, which these definitions send back to the node
+under `max_attempts`; against a limit that lasts hours the run then fails under
+`max_attempts_exceeded`. See "Configuring a provider" in the root [`README.md`](../README.md).
 
 What the run fetches and what is done with the result is the operator's responsibility: the fetch
 reads no `robots.txt`, knows nothing of a site's terms and refuses no address beyond its scheme.
