@@ -1,10 +1,10 @@
 # ADR 028: A command-line agent run headless as a provider — one turn, no tools
 
 ## Status
-Draft
+Implementing
 
 ## Active branch
-—
+`feature/adr_028-command-line-agent-provider`
 
 ## Context
 
