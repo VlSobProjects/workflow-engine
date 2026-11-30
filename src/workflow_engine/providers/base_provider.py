@@ -98,6 +98,187 @@ class AppliedConstraint(Enum):
     NONE = "none"
 
 
+class FactGroup(Enum):
+    """The three groups of the report of a call. See ADR 027 §1."""
+
+    MODEL = "model"
+    REQUEST = "request"
+    METRICS = "metrics"
+
+
+class FactSource(Enum):
+    """Where a reported fact comes from. See ADR 027 §1.
+
+    ``REPLY`` is stated by the server in the reply of this very call, ``LOOKUP`` was asked of the
+    server in a request of the adapter's own, ``ADAPTER`` is what the adapter itself knows: what it
+    sent, the time it measured. The difference is the evidence: only a fact of the reply is tied to
+    the call it is reported for.
+    """
+
+    REPLY = "reply"
+    LOOKUP = "lookup"
+    ADAPTER = "adapter"
+
+
+@dataclass(frozen=True, slots=True)
+class ReportedFact:
+    """One fact of a call: its value and where the adapter has it from. See ADR 027 §1."""
+
+    value: object
+    source: FactSource
+
+    def to_dict(self) -> dict[str, object]:
+        return {"value": self.value, "source": self.source.value}
+
+
+@dataclass(frozen=True, slots=True)
+class CallReport:
+    """What an adapter reports about one call, in three groups of named facts. See ADR 027 §1.
+
+    A fact the server does not give is absent, never a null: an adapter infers nothing and takes
+    nothing from the name of a model. Token counts are not here; they stay in ``ProviderUsage``.
+    """
+
+    model: Mapping[str, ReportedFact] = field(default_factory=dict)
+    request: Mapping[str, ReportedFact] = field(default_factory=dict)
+    metrics: Mapping[str, ReportedFact] = field(default_factory=dict)
+
+    def group(self, group: FactGroup) -> Mapping[str, ReportedFact]:
+        return getattr(self, group.value)
+
+    def merged(self, other: CallReport) -> CallReport:
+        """This report with the facts of another added, the other's winning where both name one."""
+        return CallReport(
+            model={**self.model, **other.model},
+            request={**self.request, **other.request},
+            metrics={**self.metrics, **other.metrics},
+        )
+
+    def without_model(self) -> CallReport:
+        """The report of a call that was not answered: no model answered it. See ADR 027 §5."""
+        return CallReport(request=self.request, metrics=self.metrics)
+
+    def to_dict(self) -> dict[str, dict[str, dict[str, object]]]:
+        """The three groups, each present whether or not it carries a fact."""
+        return {group.value: {name: fact.to_dict() for name, fact in self.group(group).items()} for group in FactGroup}
+
+
+@dataclass(frozen=True, slots=True)
+class FactDeclaration:
+    """One fact an adapter may report: its group, name, meaning, unit and source. See ADR 027 §2.
+
+    ``source`` is None for an adapter that states the source per call rather than once, which is
+    what the ``fake`` adapter does: its script decides.
+    """
+
+    group: FactGroup
+    name: str
+    description: str
+    source: FactSource | None
+    unit: str | None = None
+
+    @property
+    def key(self) -> tuple[FactGroup, str]:
+        return (self.group, self.name)
+
+
+@dataclass(frozen=True, slots=True)
+class ReservedFact:
+    """A name the engine reserves: one meaning and one unit on every connection. See ADR 027 §3."""
+
+    group: FactGroup
+    name: str
+    description: str
+    unit: str | None = None
+
+    def declared(self, source: FactSource | None) -> FactDeclaration:
+        """The declaration of this fact by an adapter that has it from the given source."""
+        return FactDeclaration(self.group, self.name, self.description, source, self.unit)
+
+
+UNIT_SECONDS = "s"
+UNIT_TOKENS = "tokens"
+
+RESERVED_FACTS: tuple[ReservedFact, ...] = (
+    ReservedFact(FactGroup.MODEL, "digest", "The digest that identifies the build of the model."),
+    ReservedFact(FactGroup.MODEL, "quantization", "The quantization of the model, as the server names it."),
+    ReservedFact(FactGroup.MODEL, "context_length", "The context the model is loaded with.", UNIT_TOKENS),
+    ReservedFact(FactGroup.MODEL, "context_length_max", "The largest context the model supports.", UNIT_TOKENS),
+    ReservedFact(
+        FactGroup.REQUEST,
+        "options",
+        "The options the adapter sent with the call, after merging the node's with the provider block's.",
+    ),
+    ReservedFact(FactGroup.METRICS, "duration_total_s", "The time the whole call took.", UNIT_SECONDS),
+    ReservedFact(FactGroup.METRICS, "duration_load_s", "The time spent loading the model.", UNIT_SECONDS),
+    ReservedFact(FactGroup.METRICS, "duration_prompt_s", "The time spent reading the prompt.", UNIT_SECONDS),
+    ReservedFact(FactGroup.METRICS, "duration_generation_s", "The time spent generating the reply.", UNIT_SECONDS),
+    ReservedFact(FactGroup.METRICS, "time_to_first_token_s", "The time until the first token arrived.", UNIT_SECONDS),
+)
+"""The reserved names. The list grows only by a decision, once two adapters report the same fact."""
+
+_RESERVED_BY_KEY = {(fact.group, fact.name): fact for fact in RESERVED_FACTS}
+
+
+def reserved_fact(group: FactGroup, name: str) -> ReservedFact:
+    """The reserved fact of a group and a name, for an adapter declaring it."""
+    try:
+        return _RESERVED_BY_KEY[(group, name)]
+    except KeyError as ex:
+        raise WorkflowConfigurationError(f"'{group.value}.{name}' is not a reserved fact name.") from ex
+
+
+def is_reserved_fact(group: FactGroup, name: str) -> bool:
+    return (group, name) in _RESERVED_BY_KEY
+
+
+def misdeclared_facts(declarations: tuple[FactDeclaration, ...]) -> list[str]:
+    """What a set of declarations gets wrong, as sentences; empty when it is sound. See ADR 027 §3.
+
+    A reserved name is declared only with its reserved unit, and a fact is declared once.
+    """
+    problems: list[str] = []
+    seen: set[tuple[FactGroup, str]] = set()
+    for declaration in declarations:
+        label = f"{declaration.group.value}.{declaration.name}"
+        if declaration.key in seen:
+            problems.append(f"'{label}' is declared twice")
+        seen.add(declaration.key)
+        reserved = _RESERVED_BY_KEY.get(declaration.key)
+        if reserved is not None and declaration.unit != reserved.unit:
+            problems.append(
+                f"'{label}' is a reserved name with the unit {reserved.unit!r}, declared with {declaration.unit!r}"
+            )
+    return problems
+
+
+def undeclared_facts(
+    declarations: tuple[FactDeclaration, ...], report: CallReport | None, check_source: bool = True
+) -> list[str]:
+    """The facts of a report its adapter did not declare, as sentences; empty when there are none.
+
+    The engine records what an adapter reports and filters nothing at run time, so this is a check
+    for the tests of an adapter, the shipped ones and an external author's alike. A fact reported
+    from another source than the declared one is named too, unless the declaration leaves the source
+    to the call. See ADR 027 §2.
+    """
+    if report is None:
+        return []
+    declared = {declaration.key: declaration for declaration in declarations}
+    problems: list[str] = []
+    for group in FactGroup:
+        for name, fact in report.group(group).items():
+            label = f"{group.value}.{name}"
+            declaration = declared.get((group, name))
+            if declaration is None:
+                problems.append(f"'{label}' is reported and not declared")
+            elif check_source and declaration.source is not None and fact.source is not declaration.source:
+                problems.append(
+                    f"'{label}' is reported from '{fact.source.value}' and declared from '{declaration.source.value}'"
+                )
+    return problems
+
+
 @dataclass(frozen=True, slots=True)
 class AnswerConstraint:
     """The constraint of one call: its level and, for ``SCHEMA``, the neutral JSON Schema. See ADR 024 §2.
@@ -140,7 +321,9 @@ class ProviderReply:
 
     A failure is a value, not an exception, because the node that made the call routes on it like
     on any other node error. See ADR 001 and ADR 014 §5. ``constraint_applied`` reports what the
-    adapter applied to the call, for a failure as for an answer. See ADR 024 §2.
+    adapter applied to the call, for a failure as for an answer. See ADR 024 §2. ``report`` is what
+    the adapter reports about the call beyond that, None from an adapter that reports nothing. See
+    ADR 027 §1.
     """
 
     text: str | None = None
@@ -149,6 +332,7 @@ class ProviderReply:
     error_class: ProviderErrorClass | None = None
     message: str | None = None
     constraint_applied: AppliedConstraint = AppliedConstraint.NONE
+    report: CallReport | None = None
 
     @classmethod
     def answer(
@@ -157,8 +341,9 @@ class ProviderReply:
         model: str | None = None,
         usage: ProviderUsage | None = None,
         constraint_applied: AppliedConstraint = AppliedConstraint.NONE,
+        report: CallReport | None = None,
     ) -> ProviderReply:
-        return cls(text=text, model=model, usage=usage, constraint_applied=constraint_applied)
+        return cls(text=text, model=model, usage=usage, constraint_applied=constraint_applied, report=report)
 
     @classmethod
     def failure(
@@ -168,9 +353,15 @@ class ProviderReply:
         model: str | None = None,
         usage: ProviderUsage | None = None,
         constraint_applied: AppliedConstraint = AppliedConstraint.NONE,
+        report: CallReport | None = None,
     ) -> ProviderReply:
         return cls(
-            model=model, usage=usage, error_class=error_class, message=message, constraint_applied=constraint_applied
+            model=model,
+            usage=usage,
+            error_class=error_class,
+            message=message,
+            constraint_applied=constraint_applied,
+            report=report,
         )
 
     @property
@@ -263,6 +454,9 @@ class BaseProvider(ABC):
     PROVIDER_TYPE: ClassVar[str]
     CONSTRAINT_LEVELS: ClassVar[frozenset[ConstraintLevel]] = frozenset()
     """The levels this adapter translates into its protocol, shown on its help surface. See ADR 024 §2."""
+    REPORTED_FACTS: ClassVar[tuple[FactDeclaration, ...]] = ()
+    """The facts this adapter may report about a call, shown on its help surface. A subclass that
+    reports more extends its parent's. See ADR 027 §2."""
 
     def __init__(self, settings: ProviderSettings) -> None:
         self.settings = settings

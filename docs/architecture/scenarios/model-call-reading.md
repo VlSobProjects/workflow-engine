@@ -21,7 +21,7 @@
   the bench has kept the four things below for every item and repeat; the recount ends in the bench,
   with no engine command.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 016, ADR 017, ADR 018,
-  ADR 021, ADR 025, ADR 026, ADR 027 (Draft)
+  ADR 021, ADR 025, ADR 026, ADR 027 (Implementing)
 
 ## The consumer
 
@@ -94,11 +94,12 @@ the engine does not promise it.
 | The `llm` node | `provider`, `prompt`, `answer`, `format`, `options`, `record`, `save_call_as`; `max_attempts` counting the retries after the first run | `README.md` (Calling a model) | ADR 014 | contract |
 | The error classes of a call | the six adapter classes and the three of the action, each a routable node error | `README.md` (When the call fails) | ADR 014 | contract |
 | `max_visits` | a cap on the node's entries, refused under `max_visits_exceeded` | `README.md` | ADR 017 | contract |
-| `show-records --json` | one record per concluded visit: ordinals, status and code, guards, transition, writes, artifacts, and the `llm` `details` — `provider`, `model`, `model_requested`, `model_answered`, `status`, the error class, `usage` | `README.md` (What a call leaves behind); overview (Node records) | ADR 021, ADR 014 | contract |
+| `show-records --json` | one record per concluded visit: ordinals, status and code, guards, transition, writes, artifacts, and the `llm` `details` — `provider`, `model`, `model_requested`, `model_answered`, `status`, the error class, `usage`, and `report` where the adapter gave one — the groups `model`, `request`, `metrics`, each fact a `value` with its `source` | `README.md` (What a call leaves behind); overview (Node records) | ADR 021, ADR 014, ADR 027 | contract |
 | The prompt and reply artifacts | `<node_id>.prompt.<visit>.<attempt>` and `<node_id>.reply.<visit>.<attempt>`, the reply absent on a failed call | `README.md` (What a call leaves behind) | ADR 014, ADR 021 | contract |
 | `export-artifact --all` | every artifact of a completed, paused or failed session copied out | `README.md` (Retrieving the result) | ADR 011 | contract |
 | `show-parameter --json` | a value in the codec envelope that `--input` and `set-input` of another session accept unchanged — the way one step is tested alone on what an earlier run kept | `README.md` (Reading a session) | ADR 018, ADR 012 | contract |
-| The `fake` adapter | scripted `replies` in the provider block, `reply` and `error` as call options, no network | `README.md`; `help-component --component-type providers --component-name fake` | ADR 014 | contract |
+| The `fake` adapter | scripted `replies` in the provider block, `reply` and `error` as call options, no network; a `report` in a scripted entry or as a call option, in the form a record carries | `README.md`; `help-component --component-type providers --component-name fake` | ADR 014, ADR 027 | contract |
+| `help-component --component-type providers --component-name <adapter> --json` | `reported_facts`: per group, the facts the adapter may report with `name`, `description`, `unit`, `source` and `reserved` — read before a reading, so a renamed fact is seen without a run | `README.md` (What a call leaves behind); overview (Help) | ADR 009, ADR 027 | contract |
 | The definition file passed to `--workflow-file` | the bytes the bench keeps as its evidence of what ran, identified by the SHA-256 of their canonical JSON — UTF-8, keys sorted, no insignificant whitespace; the engine reads the file and never rewrites it | `README.md` | ADR 007 | contract |
 | `--keep-entry-state` and `show-entry-state --json` | a session that keeps what every execution received; the parameters of one visit in the codec envelope, bound as the inputs of the step tested alone; `entry_state` of a record | `README.md` (What one visit of a node received); overview (Entry states) | ADR 026 | contract |
 | `show-definition --json` and `data.definition` of a run | the resolved definition of the file the bench passes, read before a reading, and its `hash` kept beside every kept run; `hash` against `hash_at_start` in the result of `run` and `resume` | `README.md` (The process a definition resolves to); overview (Resolved definition) | ADR 025 | contract |
@@ -151,8 +152,10 @@ change of the engine.
    a model call ran in). Where the bench relies on their names, they are added to the table above.
    The same member is to carry the digest, the quantization and the context length of the model
    that answered, looked up by the adapter and marked by their source (EX-50, 2026-11-27, the
-   adapter looks up the facts of the model that answered): Draft ADR 027, a report in three groups
-   whose facts each adapter declares.
+   adapter looks up the facts of the model that answered): ADR 027, a report in three groups whose
+   facts each adapter declares. The member, the declaration in the help and the reports of `fake`
+   and `openai_compatible` are built (session `2026-11-30-implementation-3`) and listed in the table
+   above; the adapters that look facts up follow before the decision is accepted.
 4. **The values of every visit.** A visit tested alone needs what it read at its entry, and the state
    keeps only the last write of a parameter; deferred to an ADR (EX-39, 2026-11-19, the value written
    at every visit of a node). The bench takes the whole state at the entry of a visit and asks for

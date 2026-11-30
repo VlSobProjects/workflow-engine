@@ -276,10 +276,18 @@ visit (see "Node records"): the provider, the model the adapter reported (the on
 reported none), the model requested, the model answered — the one the adapter reported, null where it
 reported none or the call failed — the status, the error class where it failed, the token counts
 the adapter reported, and the constraint requested and applied (`constraint_requested`,
-`constraint_applied`). Records are never
+`constraint_applied`). Where the adapter reported more, the account carries it as `report`
+(ADR 027): the reply of an adapter has an optional report in three groups — `model`, `request`,
+`metrics` — each fact a value with its source, `reply`, `lookup` or `adapter`. The set of facts is
+the adapter's: it declares them on its class (`REPORTED_FACTS`), the help of the provider publishes
+the declaration, and the engine records what is reported and filters nothing; the core reserves a
+short list of names with one meaning and one unit, and registration refuses an adapter that declares
+a reserved name in another unit. The model group of a failed call is withheld, as `model_answered`
+is. Records are never
 read back during a run, so a node of the same run reaches the facts of a call only through the bus:
 where the `llm` node names a parameter in `save_call_as`, the action writes the same facts there as a
-dictionary of fixed keys, an unknown fact as null, on every way out of the node — the writes of a node
+dictionary of fixed keys, an unknown fact as null and the three groups of the report always present,
+on every way out of the node — the writes of a node
 are applied whether it failed or not, so the node a failure transition leads to reads them too. The
 parameter holds the last call; the records hold every call. Where the node sets `record: true`, the prompt
 and the reply are written as artifacts named `<node_id>.prompt.<visit>.<attempt>` and
@@ -778,8 +786,9 @@ type keys `actions`, `functions`, `validators`, `guards`, `codecs`, `providers`;
 keys `name`, `type`, `summary`, `description`, `parameters`, `source`, `notes`, and an action detail
 adds `execution_mode` and the node-authoring sections (`node_template`,
 `action_parameters.required/optional`, `transition_hints`, `examples`), a guard detail adds `kind` and
-a codec detail adds `python_type`, a provider detail adds `configuration_keys` and
-`constraint_levels`; a type-level payload carries `component_type` with `type`,
+a codec detail adds `python_type`, a provider detail adds `configuration_keys`,
+`constraint_levels` and `reported_facts` — per group of the report, the facts the adapter may report
+with `name`, `description`, `unit`, `source` and `reserved`; a type-level payload carries `component_type` with `type`,
 `description` and `components` entries in the list shape (`name`, `summary`, `source`). Existing keys
 and nesting are stable; extension is additive only.
 

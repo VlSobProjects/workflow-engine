@@ -27,6 +27,7 @@ from workflow_engine.output import ActionNodeOutput, WorkflowArtifact
 from workflow_engine.providers.base_provider import (
     AnswerConstraint,
     AppliedConstraint,
+    CallReport,
     ConstraintLevel,
     ProviderCall,
     ProviderErrorClass,
@@ -65,6 +66,7 @@ CONSTRAIN_KEY = "constrain"
 OPTIONS_KEY = "options"
 RECORD_KEY = "record"
 SAVE_CALL_AS_KEY = "save_call_as"
+REPORT_KEY = "report"
 
 CALL_STATUS_ANSWERED = "answered"
 CALL_STATUS_FAILED = "failed"
@@ -93,14 +95,21 @@ _NOTES = (
     "the call, the error class, the token counts the adapter reported, and the constraint level the "
     "node requested ('constraint_requested') beside the one the adapter applied "
     "('constraint_applied'). Read them with 'show-records'.",
+    f"What the adapter reports about the call beyond that is the '{REPORT_KEY}' of the record, in three "
+    "groups - 'model', 'request', 'metrics' - each fact a name with its 'value' and its 'source': 'reply' "
+    "where the server stated it in the reply of this call, 'lookup' where the adapter asked the server in a "
+    "request of its own, 'adapter' where the adapter itself knows it. A fact the server does not give is "
+    "absent, and the record of an adapter that reports nothing carries no report. Ask 'help-component "
+    "--component-type providers --component-name <adapter>' which facts an adapter reports and in which unit.",
     "'save_as' stores the output text of the node, which is the raw reply exactly as the model "
     "produced it, before any parsing.",
     f"'{SAVE_CALL_AS_KEY}' writes the facts of the call into a dictionary parameter of that name on every "
     "way out of the node, a failed call included, so the next node - the one a failure transition leads "
     "to as well - reads them by a 'param.' reference: 'provider', 'model_requested', 'model_answered', "
-    "'status', 'error_class', 'constraint_requested', 'constraint_applied' and 'usage' with 'prompt_tokens' "
-    "and 'completion_tokens', an unknown fact as null. The next call of the node overwrites them; the "
-    "records keep every call.",
+    "'status', 'error_class', 'constraint_requested', 'constraint_applied', 'usage' with 'prompt_tokens' "
+    f"and 'completion_tokens', an unknown fact as null, and '{REPORT_KEY}' with its three groups always "
+    "present, each empty where the adapter reported nothing in it. The next call of the node overwrites "
+    "them; the records keep every call.",
     f"Under '{FORMAT_KEY}: {FORMAT_JSON}' the reply is read as JSON as it stands; where it is not, "
     "the first JSON object it carries is taken, ignoring '//' and '/* */' notes between its "
     "members, so a model that fences its object, writes a sentence around it or annotates a value "
@@ -278,9 +287,11 @@ def _json_object_in(reply_text: str) -> dict[str, object] | None:
                 "request), 'model_answered' (the model the adapter reported for the answer, null on a "
                 "failed call), 'status' ('answered' or 'failed'), 'error_class' (null on an answered "
                 "call), 'constraint_requested' (the level of 'constrain', 'none' under 'format: text'), "
-                "'constraint_applied' (the level the adapter reported, 'none' when it reported none) "
-                "and 'usage' with 'prompt_tokens' and 'completion_tokens' (null where the adapter "
-                "reported none). Must not name a parameter of the 'answer' declaration.",
+                "'constraint_applied' (the level the adapter reported, 'none' when it reported none), "
+                "'usage' with 'prompt_tokens' and 'completion_tokens' (null where the adapter "
+                f"reported none) and '{REPORT_KEY}', what the adapter reported about the call: the groups "
+                "'model', 'request' and 'metrics', always present, each fact a name with its 'value' and "
+                "its 'source'. Must not name a parameter of the 'answer' declaration.",
             ),
         },
         node_template={
@@ -490,7 +501,21 @@ class LlmAction(BaseAutomaticAction):
             details["error_class"] = error_class
         if reply is not None and reply.usage is not None:
             details["usage"] = reply.usage.to_dict()
+        report = self._report(reply, error_class)
+        if report is not None:
+            details[REPORT_KEY] = report.to_dict()
         return details
+
+    @staticmethod
+    def _report(reply: ProviderReply | None, error_class: str | None) -> CallReport | None:
+        """What the adapter reported about the call, or None where it reported nothing. See ADR 027 §5.
+
+        Recorded as it came: the engine filters nothing. The one thing it withholds is the model of a
+        failed call, which has no model that answered whatever the adapter reported beside its failure.
+        """
+        if reply is None or reply.report is None:
+            return None
+        return reply.report.without_model() if error_class is not None else reply.report
 
     @staticmethod
     def _constraint_applied(reply: ProviderReply | None) -> str:
@@ -535,6 +560,7 @@ class LlmAction(BaseAutomaticAction):
                 "prompt_tokens": usage.prompt_tokens if usage is not None else None,
                 "completion_tokens": usage.completion_tokens if usage is not None else None,
             },
+            REPORT_KEY: (self._report(reply, error_class) or CallReport()).to_dict(),
         }
 
     def _with_call_facts(

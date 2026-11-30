@@ -65,6 +65,12 @@ Each fact is a name with a value and its source: `reply`, the server stated it i
 call; `lookup`, the adapter asked the server in a request of its own; `adapter`, the adapter itself
 knows it, as it knows what it sent and can measure the time the call took.
 
+The options of `request` are what the adapter sent beyond the call itself: not the model, not the
+prompt — a system message is prompt text, which a record never carries — and not the structured
+output the adapter derived from the constraint of ADR 024, whose level the record already names and
+whose schema is an artifact. A structured output the author set in the options of the node is an
+option and is reported.
+
 A fact the server does not give is absent. Nothing is inferred, and nothing is taken from the name of
 a model. Token counts stay where ADR 014 put them.
 
@@ -73,7 +79,8 @@ a model. Token counts stay where ADR 014 put them.
 The set of facts is the adapter's, not the engine's. An adapter declares, per group, each fact it may
 report: its name, what it means, its unit and its source. The declaration is published by the help of
 the provider, so a reader learns what a connection reports before a run and a change of a name is
-visible without one.
+visible without one. An adapter that has a fact from one source on one call and from another on the
+next declares the source as stated per call; `fake` does, since its script decides.
 
 The engine records what an adapter reports and filters nothing at run time. The shipped adapters are
 tested to report only what they declare, and the check is given to an author of an external adapter.
@@ -82,7 +89,8 @@ tested to report only what they declare, and the check is given to an author of 
 
 Where the meaning is the same on every connection, the engine reserves the name, the meaning and the
 unit. An adapter uses a reserved name only for that meaning and that unit, converting what its server
-gives; every other fact it names itself.
+gives; every other fact it names itself. An adapter that declares a reserved name with another unit is
+refused when it registers.
 
 - `model`: `digest`, `quantization`, `context_length` (the context the model is loaded with),
   `context_length_max`.
@@ -96,7 +104,9 @@ The list grows only by a decision; a name is reserved once two adapters report t
 
 An adapter whose server answers a request for the facts of a model makes that request and caches the
 answer per model for the life of the process. A resumed session asks again: between two processes the
-model may have been replaced. A lookup that fails never fails the call; its facts are absent.
+model may have been replaced. A load the adapter itself performs drops what it cached for that model:
+the adapter knows it replaced the instance, so a fact of the instance before is no longer a fact of
+the model that answers. A lookup that fails never fails the call; its facts are absent.
 
 A race remains inside one process: the model replaced between the lookup and the call. Only a server
 that states a fact in the reply closes it, and the source of each fact shows which case a call is.
@@ -114,10 +124,11 @@ The shipped adapters:
 
 ### 5. The report goes where the facts of a call go
 
-The report is a member of the `llm` details of the record of the visit, and of the parameter a node
-names in `save_call_as`, where the three groups are always present so a function reads them without
-testing for keys. A failed call reports what is known: the request it sent, and no model that
-answered.
+The report is a member of the `llm` details of the record of the visit, present where the adapter gave
+one, and of the parameter a node names in `save_call_as`, where the three groups are always present
+so a function reads them without testing for keys. A failed call reports what is known: the request
+it sent, what the call took, and no model that answered — the engine withholds the model group of a
+failed call whatever the adapter reported beside its failure.
 
 ## Alternatives considered
 
@@ -175,6 +186,16 @@ Each narrower. Rejected: the reply contract and every adapter would change twice
 - Supersedes nothing: the member is added to the reply and to the details.
 
 ## Implementation notes
+- Built in session `2026-11-30-implementation-3`: the report in the reply contract, the reserved names
+  and the two checks in `providers/base_provider.py`, the declaration as the class attribute
+  `REPORTED_FACTS` — a class attribute and not registry metadata, so `lmstudio` inherits what
+  `openai_compatible` declares — `reported_facts` in the help payload and the help text, `report` in
+  the details and in the call-facts parameter, the script of `fake`, and `openai_compatible`.
+- `openai_compatible` reports `request.options` and `metrics.duration_total_s` from the source
+  `adapter`, and `model.system_fingerprint` and `metrics.service_tier` from `reply`. The service tier
+  fits no group exactly; it is with the metrics as a fact of how the call was served.
+- The options reported are read off the request body the adapter builds, so they cannot drift from
+  what was sent.
 - The bodies of the protocol-compatible chat endpoints of Ollama and of LM Studio are undocumented;
   what they carry is established by observation against a server and recorded here.
 - The lookup of `ollama` is made after the call, from the list of running models, which is the
@@ -183,6 +204,11 @@ Each narrower. Rejected: the reply contract and every adapter would change twice
   up and decides none of that note's questions.
 
 ## Change log
+- 2026-11-30: amended in session `2026-11-30-implementation-3` with the owner's decisions and the
+  details the build settled: the cache of a lookup is dropped by a load the adapter itself performs
+  (§4); what the options of a request are (§1); a source stated per call (§2); a reserved name in
+  another unit refused at registration (§3); the report in the details only where an adapter gave
+  one, and the model group withheld on a failed call (§5).
 - 2026-11-30: opened in session `2026-11-30-architecture-1` from the note
   `2026-11-30-facts-of-the-model-that-answered` and the deferred half of EX-38, with the owner's
   decisions: one decision for the three groups, facts declared by the adapter with a short list of

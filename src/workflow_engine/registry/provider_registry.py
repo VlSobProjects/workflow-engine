@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import TypeVar
 
 from workflow_engine.exceptions import WorkflowConfigurationError
-from workflow_engine.providers.base_provider import BaseProvider
+from workflow_engine.providers.base_provider import BaseProvider, misdeclared_facts
 
 T = TypeVar("T", bound=BaseProvider)
 
@@ -63,6 +63,12 @@ def register_provider(
             raise WorkflowConfigurationError(
                 f"Provider adapter '{key}' is already registered for class '{PROVIDER_REGISTRY[key].__name__}'. "
                 f"Cannot register class '{cls.__name__}' for the same adapter name."
+            )
+
+        misdeclared = misdeclared_facts(cls.REPORTED_FACTS)
+        if misdeclared:
+            raise WorkflowConfigurationError(
+                f"Provider adapter '{key}' declares the facts it reports wrongly: {'; '.join(misdeclared)}."
             )
 
         cls.PROVIDER_TYPE = key

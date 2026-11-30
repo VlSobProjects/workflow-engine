@@ -417,6 +417,39 @@ constraint the node requested and the adapter applied under `constraint_requeste
 `constraint_applied` — `schema`, `json`, `none`, or `author` where the node's own `options` carried
 the adapter's structured output.
 
+What the adapter reports about the call beyond that is the `report` of the same `details`, in three
+groups: `model`, what is known of the model that answered; `request`, what the adapter sent;
+`metrics`, what the call took. A fact is a name with its `value` and its `source`:
+
+| Source | The adapter has the fact from |
+| --- | --- |
+| `reply` | the server, in the reply of this very call |
+| `lookup` | the server, in a request of the adapter's own beside the call |
+| `adapter` | itself: what it sent, the time it measured |
+
+```json
+"report": {
+  "model": {"system_fingerprint": {"value": "fp_44709d6fcb", "source": "reply"}},
+  "request": {"options": {"value": {"temperature": 0}, "source": "adapter"}},
+  "metrics": {"duration_total_s": {"value": 1.482913, "source": "adapter"}}
+}
+```
+
+A fact the server does not give is absent — nothing is inferred, and nothing is taken from the name
+of a model — and the record of an adapter that reports nothing carries no `report`. A failed call
+reports what it sent and what it took, and no model. Which facts an adapter may report, what each
+means and in which unit is its own declaration, printed before any run by
+`help-component --component-type providers --component-name <adapter>` and carried by its `--json`
+form under `reported_facts`. A few names mean the same on every adapter that uses them, and the
+help marks them as reserved: `digest`, `quantization`, `context_length` and `context_length_max` of
+the model, `options` of the request, and the metrics `duration_total_s`, `duration_load_s`,
+`duration_prompt_s`, `duration_generation_s` and `time_to_first_token_s`, all in seconds. Every
+other name is the adapter's own. `openai_compatible` reports the options it sent — the fields of the
+request body beyond the model and the messages, without the structured output it derived — the time
+the call took, and the `system_fingerprint` and `service_tier` a reply states; `lmstudio` reports
+the same; `ollama_systemone` reports nothing; `fake` reports what its script gives it, under
+`report` in a scripted entry or as a call option, in the form above.
+
 ```
 workflow-engine show-records --session-id <SESSION_ID> --node DESCRIBE
 ```
@@ -468,6 +501,7 @@ node a failure transition leads to reads it too:
 | `usage` | `prompt_tokens` and `completion_tokens`, each `null` where the adapter reported none |
 | `constraint_requested` | The constraint level the node asked for: `schema`, `json` or `none` |
 | `constraint_applied` | What the adapter applied: `schema`, `json`, `author` or `none` |
+| `report` | What the adapter reported about the call: the groups `model`, `request` and `metrics`, always present, each fact a name with its `value` and its `source`; a group is empty where nothing was reported in it |
 
 A function takes it by a reference, `param.read_call`, like any other input. A reply the answer
 declaration refused is an answered call — its node error is `llm_answer_invalid`, the call itself has

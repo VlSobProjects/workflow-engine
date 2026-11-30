@@ -52,12 +52,26 @@ class TextComponentRenderer:
         if isinstance(component, ProviderComponent):
             levels = ", ".join(component.constraint_levels) or "(no level)"
             lines.append(f"Answer constraint levels translated: {levels}")
+            lines.extend(self._reported_fact_lines(component))
         if component.notes:
             lines.append("Notes:")
             lines.extend(f"{_INDENT}- {note}" for note in component.notes)
         lines.append("About this component type:")
         lines.extend(_wrap(get_component_type_description(component.component_type), _INDENT))
         return "\n".join(lines)
+
+    @staticmethod
+    def _reported_fact_lines(component: ProviderComponent) -> list[str]:
+        """The facts the adapter may report about a call, one line each. See ADR 027 §2."""
+        if not component.reported_facts:
+            return ["Facts reported about a call: (none)"]
+        lines = ["Facts reported about a call:"]
+        for fact in component.reported_facts:
+            unit = f", in {fact.unit}" if fact.unit else ""
+            source = fact.source or "stated per call"
+            reserved = ", reserved name" if fact.reserved else ""
+            lines.append(f"{_INDENT}- {fact.group}.{fact.name} (source: {source}{unit}{reserved}): {fact.description}")
+        return lines
 
     @staticmethod
     def _action_lines(component: ActionComponent) -> list[str]:
