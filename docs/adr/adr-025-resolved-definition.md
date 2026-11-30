@@ -1,10 +1,10 @@
 # ADR 025: The resolved definition of a process
 
 ## Status
-Implementing
+Accepted
 
 ## Active branch
-`feature/adr_025-resolved-definition`
+—
 
 ## Context
 
@@ -187,7 +187,7 @@ question, and a flag to pass the refusal would be needed at once.
   changed).
 
 ## Implementation notes
-- Implementation branch: `feature/adr_025-resolved-definition`.
+- Implementation branch: `feature/adr_025-resolved-definition`, merged into `development` on 2026-11-30.
 - The action contract gained two methods rather than one: `effective_parameters()` for what the
   action holds, and `function_executors()` for the registered functions it runs, from which the
   builder reads the effective arguments, the files and the components of each function alike.
@@ -209,6 +209,8 @@ question, and a flag to pass the refusal would be needed at once.
   answers for the name is the configuration's, not the definition's.
 
 ## Change log
+- 2026-11-30: Accepted on `development` at the merge, with the evidence of the Consumer section in the
+  implementation notes.
 - 2026-11-30: amended in session `2026-11-30-implementation-1`. §6 added on the owner's decision that
   the files a definition names enter the hash, with alternative H; §1 states the guard form as built;
   §4 adds `form_version_at_start` and says hashes of two form versions are not compared, and that the

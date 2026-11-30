@@ -140,8 +140,8 @@ change of the engine.
    no session and repeated in the result of `run --json` (EX-51, 2026-11-27, the engine reports the
    resolved definition of the process it runs). The owner decided to take it as a decision of its
    own: ADR 025, `show-definition` and the hash of the process in the result of a run, built in
-   session `2026-11-30-implementation-1`. What stays open is the bench reading it: the reading of
-   this scenario walked with the command is the evidence the freeze of ADR 025 waits for.
+   session `2026-11-30-implementation-1` and accepted once the reading of this scenario was walked
+   with the command.
 2. **Whether the surfaces above are checked.** This document describes them; nothing tests them as a
    set. A contract the engine publishes and tests, and a consumer asking for a change to it by a
    request letter, is the note `2026-11-21-published-contract-and-consumer-requests`.
