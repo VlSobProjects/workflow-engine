@@ -1,10 +1,10 @@
 # ADR 025: The resolved definition of a process
 
 ## Status
-Draft
+Implementing
 
 ## Active branch
-—
+`feature/adr_025-resolved-definition`
 
 ## Context
 
