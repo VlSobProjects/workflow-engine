@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable, Sized
 from pathlib import Path
 
@@ -99,6 +100,33 @@ def is_text_length_at_most(
         )
     measured = text if isinstance(text, str) else render_value_as_text(text)
     return len(measured) <= maximum
+
+
+@register_validator(summary="Output text occurs in a configured text as a whole word")
+def is_output_in_text(
+    output: str,
+    text: object,
+) -> bool:
+    """Holds when the output text occurs in the configured text, standing there as a whole word.
+
+    The check that confirms what a model named against what it was shown: an identifier, a name or
+    a figure a model answered with is accepted only when the source carries it exactly, so a value
+    the model composed, corrected or took from elsewhere does not pass. The engine resolves
+    'param.<name>' before the check, so the text arrives as the value itself.
+
+    A whole word: the character before the occurrence and the one after it are not a letter or a
+    digit. 'TCK-4821' is therefore not found in a text that carries only 'TCK-48213'. The comparison
+    is exact, case included; the white space around the output text is ignored, and an output text
+    that is empty never occurs.
+
+    Args:
+        text: The text to look in, normally a 'param.<name>' reference to a string parameter.
+    """
+    sought = output.strip()
+    if not sought:
+        return False
+    searched = text if isinstance(text, str) else render_value_as_text(text)
+    return re.search(rf"(?<![^\W_]){re.escape(sought)}(?![^\W_])", searched) is not None
 
 
 @register_validator(summary="Output text is one of the members of a listed collection")

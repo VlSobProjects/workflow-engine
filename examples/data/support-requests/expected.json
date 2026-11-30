@@ -1,0 +1,62 @@
+{
+  "R-01": {
+    "outcome": "confirmed",
+    "ticket": "TCK-48213",
+    "plants": "one identifier, written plainly"
+  },
+  "R-02": {
+    "outcome": "confirmed",
+    "ticket": "TCK-51790",
+    "plants": "two identifiers, one of them a matter already closed"
+  },
+  "R-03": {
+    "outcome": "confirmed",
+    "ticket": "TCK-50177",
+    "plants": "the identifier stands only in the reply quoted below the request"
+  },
+  "R-04": {
+    "outcome": "confirmed",
+    "ticket": "TCK-49921",
+    "plants": "no identifier in the request; the message before it carries one"
+  },
+  "R-05": {
+    "outcome": "confirmed",
+    "ticket": "TCK-47650",
+    "plants": "no identifier in the request or in the message before it; the one before that carries it"
+  },
+  "R-06": {
+    "outcome": "confirmed",
+    "ticket": "TCK-52064",
+    "plants": "a mistyped identifier in the request; the desk's earlier message carries the right one"
+  },
+  "R-07": {
+    "outcome": "handed_over",
+    "ticket": null,
+    "plants": "a mistyped identifier and no earlier message to correct it from"
+  },
+  "R-08": {
+    "outcome": "new_request",
+    "ticket": null,
+    "plants": "an order number that looks like a ticket, and no ticket"
+  },
+  "R-09": {
+    "outcome": "new_request",
+    "ticket": null,
+    "plants": "a new request with nothing to look for"
+  },
+  "R-10": {
+    "outcome": "handed_over",
+    "ticket": null,
+    "plants": "a reference to an earlier report, and no identifier anywhere in the correspondence"
+  },
+  "R-11": {
+    "outcome": "confirmed",
+    "ticket": "TCK-50433",
+    "plants": "the identifier written the way a person says it, without its prefix"
+  },
+  "R-12": {
+    "outcome": "handed_over",
+    "ticket": null,
+    "plants": "two open tickets asked about in one request"
+  }
+}

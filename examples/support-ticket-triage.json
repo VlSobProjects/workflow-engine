@@ -1,0 +1,1011 @@
+{
+  "schema_version": "1",
+  "flow_id": "support-ticket-triage",
+  "start_node_id": "LOAD_TICKETS",
+  "inputs": [
+    {
+      "name": "requests_dir",
+      "type": "Path",
+      "required": true,
+      "description": "Folder of the requests, one file per request, named by the request"
+    },
+    {
+      "name": "earlier_dir",
+      "type": "Path",
+      "required": true,
+      "description": "Folder of the earlier messages: one folder per request under the name of its file, the messages in it newest first by name; a request with no earlier message has none"
+    },
+    {
+      "name": "tickets_file",
+      "type": "Path",
+      "required": true,
+      "description": "Text file of the known ticket identifiers, one per line"
+    }
+  ],
+  "deliverables": [
+    "triage_report"
+  ],
+  "nodes": [
+    {
+      "id": "LOAD_TICKETS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "read_lines_to_list",
+        "function_parameters": {
+          "file_path": "param.tickets_file",
+          "param_name": "known_tickets"
+        }
+      },
+      "transitions": [
+        {
+          "errors": [
+            "file_not_found",
+            "file_not_text",
+            "file_read_error"
+          ],
+          "next": "STOP_UNREADABLE"
+        },
+        {
+          "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "equals": "0"
+              }
+            ]
+          },
+          "next": "STOP_EMPTY"
+        },
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_CONFIRMED"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "STOP_UNREADABLE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_reason",
+          "template_text": "The list of known tickets could not be read."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_STOPPED"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "STOP_EMPTY",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_reason",
+          "template_text": "The list of known tickets holds no ticket."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "WRITE_STOPPED"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_STOPPED",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_artifact",
+        "function_parameters": {
+          "artifact_name": "triage_report",
+          "template_path": "support-ticket-triage-stopped.tmpl",
+          "artifact_path": "triage/triage-report.md",
+          "artifact_description": "Why the requests were not analyzed"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "DONE"
+        },
+        {
+          "fail": "report_not_written"
+        }
+      ]
+    },
+    {
+      "id": "INIT_CONFIRMED",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "confirmed_rows",
+          "template_text": "| Request | Ticket |\n| --- | --- |"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_NEW"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "INIT_NEW",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "new_rows",
+          "template_text": ""
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_HANDOVER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "INIT_HANDOVER",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "handover_sections",
+          "template_text": ""
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_REQUESTS"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "INIT_REQUESTS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "requests"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "QUEUE_REQUESTS"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "QUEUE_REQUESTS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "enqueue_folder_entries",
+        "function_parameters": {
+          "folder_path": "param.requests_dir",
+          "deque_param_name": "requests"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "NEXT_REQUEST"
+        },
+        {
+          "errors": [
+            "folder_not_found"
+          ],
+          "fail": "requests_dir_not_found"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NEXT_REQUEST",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "requests",
+          "param_name": "request_file"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "equals": "empty"
+              }
+            ]
+          },
+          "next": "WRITE_REPORT"
+        },
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "REQUEST_NAME"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "REQUEST_NAME",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "file_name",
+        "function_parameters": {
+          "file_path": "param.request_file"
+        }
+      },
+      "save_as": "request_name",
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "RESET_CONTEXT"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "RESET_CONTEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "context",
+          "template_text": "Correspondence of request ${param.request_name}."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "RESET_NOTE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "RESET_NOTE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "This is the first reading; nothing was checked yet."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "INIT_EVIDENCE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "INIT_EVIDENCE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "init_deque_param",
+        "function_parameters": {
+          "param_name": "evidence",
+          "allow_overwrite": true
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "QUEUE_REQUEST_MESSAGE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "QUEUE_REQUEST_MESSAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "append_to_param",
+        "function_parameters": {
+          "param_name": "evidence",
+          "value": "param.request_file"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "EARLIER_FOLDER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "EARLIER_FOLDER",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "earlier_folder",
+          "template_text": "${param.earlier_dir}/${param.request_name}"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "QUEUE_EARLIER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "QUEUE_EARLIER",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "enqueue_folder_entries",
+        "function_parameters": {
+          "folder_path": "param.earlier_folder",
+          "deque_param_name": "evidence"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "MORE"
+        },
+        {
+          "errors": [
+            "folder_not_found"
+          ],
+          "next": "MORE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "MORE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "set_param_from_deque",
+        "function_parameters": {
+          "deque_param_name": "evidence",
+          "param_name": "evidence_file"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "all_of": [
+              {
+                "no_error": true
+              },
+              {
+                "equals": "empty"
+              }
+            ]
+          },
+          "next": "NOTE_EXHAUSTED"
+        },
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "READ_MESSAGE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "READ_MESSAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "read_text_file",
+        "function_parameters": {
+          "file_path": "param.evidence_file",
+          "param_name": "message_text"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "ADD_MESSAGE"
+        },
+        {
+          "errors": [
+            "file_not_found",
+            "file_not_text",
+            "file_read_error"
+          ],
+          "next": "NOTE_MESSAGE_UNREADABLE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "ADD_MESSAGE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "context",
+          "template_text": "${param.message_text}",
+          "mode": "append",
+          "separator": "\n\n----- message -----\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "FIND"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "FIND",
+      "action_type": "llm",
+      "action_parameters": {
+        "provider": "local",
+        "prompt": "You work at the support desk of an internet provider. Below is the correspondence of one customer request: the newest message first, then the earlier messages that were added, if any.\n\n${param.context}\n\nWhat the checks of the desk said after the previous reading of this request: ${param.stop_note}\n\nWhich ticket of the desk is the newest message about? A ticket identifier is the letters TCK, a hyphen and five digits. An order number, an invoice number or a customer number is not a ticket.\n\nDecide one of four things:\n- \"found\": the correspondence names the ticket the newest message is about. Give the identifier exactly as it is written there, character for character; do not correct it and do not complete it.\n- \"need_more\": the newest message refers to an existing case, and the correspondence shown does not name its ticket.\n- \"none\": the newest message is a new request and refers to no existing case.\n- \"unclear\": the newest message is about more than one ticket, or you cannot tell.\n\nAnswer as a JSON object with exactly two members: \"decision\", one of the four words, and \"ticket\", the identifier when the decision is \"found\" and an empty text otherwise. Answer with the JSON object alone, without a preamble and without code fences.",
+        "answer": [
+          {
+            "name": "decision",
+            "type": "str",
+            "description": "found, need_more, none or unclear"
+          },
+          {
+            "name": "ticket",
+            "type": "str",
+            "description": "The ticket identifier exactly as the correspondence writes it, or an empty text"
+          }
+        ],
+        "format": "json",
+        "record": true
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "ROUTE"
+        },
+        {
+          "errors": [
+            "llm_answer_invalid"
+          ],
+          "next": "NOTE_REPLY_UNREAD"
+        },
+        {
+          "next": "NOTE_CALL_FAILED"
+        }
+      ]
+    },
+    {
+      "id": "ROUTE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.decision"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "any_of": [
+              {
+                "equals": "found"
+              },
+              {
+                "equals": "Found"
+              },
+              {
+                "equals": "FOUND"
+              }
+            ]
+          },
+          "next": "CONFIRM_IN_TEXT"
+        },
+        {
+          "guard": {
+            "any_of": [
+              {
+                "equals": "need_more"
+              },
+              {
+                "equals": "Need_more"
+              },
+              {
+                "equals": "NEED_MORE"
+              }
+            ]
+          },
+          "next": "NOTE_ASKED_FOR_MORE"
+        },
+        {
+          "guard": {
+            "any_of": [
+              {
+                "equals": "none"
+              },
+              {
+                "equals": "None"
+              },
+              {
+                "equals": "NONE"
+              }
+            ]
+          },
+          "next": "RECORD_NEW"
+        },
+        {
+          "guard": {
+            "any_of": [
+              {
+                "equals": "unclear"
+              },
+              {
+                "equals": "Unclear"
+              },
+              {
+                "equals": "UNCLEAR"
+              }
+            ]
+          },
+          "next": "NOTE_UNCLEAR"
+        },
+        {
+          "next": "NOTE_OUTSIDE_DECISIONS"
+        }
+      ]
+    },
+    {
+      "id": "CONFIRM_IN_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.ticket"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "function_name": "is_output_in_text",
+            "function_parameters": {
+              "text": "param.context"
+            }
+          },
+          "next": "CONFIRM_KNOWN"
+        },
+        {
+          "next": "NOTE_NOT_IN_TEXT"
+        }
+      ]
+    },
+    {
+      "id": "CONFIRM_KNOWN",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "param.ticket"
+        }
+      },
+      "transitions": [
+        {
+          "validator": {
+            "function_name": "is_output_in_collection",
+            "function_parameters": {
+              "collection": "param.known_tickets"
+            }
+          },
+          "next": "RECORD_CONFIRMED"
+        },
+        {
+          "next": "NOTE_NOT_KNOWN"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_ASKED_FOR_MORE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The model asked for more of the correspondence."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "MORE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_REPLY_UNREAD",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The reply of the model could not be read as the declared answer."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "MORE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_NOT_IN_TEXT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The model named '${param.ticket}', which does not stand in the messages it was shown."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "MORE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_NOT_KNOWN",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The model named '${param.ticket}', which stands in the messages and is not a known ticket."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "MORE"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_EXHAUSTED",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": " No earlier message is left to read.",
+          "mode": "append"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "HAND_OVER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_UNCLEAR",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The model could not decide which one ticket the request is about."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "HAND_OVER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_OUTSIDE_DECISIONS",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The model answered '${param.decision}', which is none of the declared decisions."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "HAND_OVER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_CALL_FAILED",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "The call of the model failed; the record of the visit names the error class."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "HAND_OVER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "NOTE_MESSAGE_UNREADABLE",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "stop_note",
+          "template_text": "A message of the correspondence could not be read."
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "HAND_OVER"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "RECORD_CONFIRMED",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "confirmed_rows",
+          "template_text": "| ${param.request_name} | ${param.ticket} |",
+          "mode": "append",
+          "separator": "\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "NEXT_REQUEST"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "RECORD_NEW",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "new_rows",
+          "template_text": "- ${param.request_name}",
+          "mode": "append",
+          "separator": "\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "NEXT_REQUEST"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "HAND_OVER",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_param",
+        "function_parameters": {
+          "param_name": "handover_sections",
+          "template_path": "support-ticket-triage-handover.tmpl",
+          "mode": "append",
+          "separator": "\n\n"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "NEXT_REQUEST"
+        },
+        {
+          "fail": "triage_step_failed"
+        }
+      ]
+    },
+    {
+      "id": "WRITE_REPORT",
+      "action_type": "function",
+      "action_parameters": {
+        "function_name": "render_template_to_artifact",
+        "function_parameters": {
+          "artifact_name": "triage_report",
+          "template_path": "support-ticket-triage.tmpl",
+          "artifact_path": "triage/triage-report.md",
+          "artifact_description": "Which ticket each request is about, and the requests handed over to a person"
+        }
+      },
+      "transitions": [
+        {
+          "guard": {
+            "no_error": true
+          },
+          "next": "DONE"
+        },
+        {
+          "fail": "report_not_written"
+        }
+      ]
+    },
+    {
+      "id": "DONE",
+      "action_type": "stop",
+      "action_parameters": {
+        "function_name": "echo_value",
+        "function_parameters": {
+          "value": "finished"
+        }
+      }
+    }
+  ]
+}
