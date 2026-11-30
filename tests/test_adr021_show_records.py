@@ -76,6 +76,7 @@ class TestWholeStream:
             "writes",
             "artifacts",
             "details",
+            "entry_state",
         }
 
     def test_the_answer_reports_where_the_run_stands_without_moving_it(self, workspace, session_id, capsys):

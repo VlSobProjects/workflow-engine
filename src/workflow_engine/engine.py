@@ -28,6 +28,7 @@ from workflow_engine.exceptions import (
     WorkflowRuntimeError,
 )
 from workflow_engine.inputs import InputAssignment, decode_input_value
+from workflow_engine.models.entry_state import EntryState, entry_state_key
 from workflow_engine.models.node_record import (
     RECORD_STATUS_COMPLETED,
     RECORD_STATUS_FAILED,
@@ -232,6 +233,7 @@ def _record_visit(
     step: Step,
     ordinals: tuple[int, int],
     applied: list[str],
+    keep_entry_state: bool = False,
 ) -> None:
     """Append the record of one concluded visit, after the state it describes has been saved.
 
@@ -260,6 +262,34 @@ def _record_visit(
             writes=_applied_write_records(output, state, applied),
             artifacts=list(output.artifacts),
             details=dict(output.details),
+            entry_state=entry_state_key(node.id, visit, attempt) if keep_entry_state else None,
+        ),
+    )
+
+
+def _keep_entry_state(storage: Storage, state: StateModel, node: WorkflowNode) -> None:
+    """Keep what the execution about to run will read, under the ordinals its record will carry.
+
+    Written before the action runs, so it exists for a visit that never concludes: a question left
+    pending, a crash. The parameters and the outputs are kept by value, the artifacts by name and
+    path; the content of an artifact is the data of the workflow and is not copied. See ADR 026 §1-2.
+    """
+    visit, attempt = state.visit_ordinals(node.id)
+    storage.keep_entry_state(
+        state.session_id,
+        EntryState(
+            node_id=node.id,
+            visit=visit,
+            attempt=attempt,
+            parameters={
+                name: {
+                    "source_node": parameter.source_node_id,
+                    "value": parameter.codec.convert_to_dict(parameter.value),
+                }
+                for name, parameter in state.params.items()
+            },
+            outputs=dict(state.outputs),
+            artifacts={name: artifact.relative_path.as_posix() for name, artifact in state.artifacts.items()},
         ),
     )
 
@@ -489,6 +519,7 @@ def _route_output(
     cur_node: WorkflowNode,
     output: ActionNodeOutput,
     state_read_only: StateReadOnlyView,
+    keep_entry_state: bool = False,
 ) -> _Routed:
     """Conclude the visit of a node: take its transition, apply its output and leave its record."""
     if isinstance(cur_node.action, BaseInteractiveAction):
@@ -503,7 +534,7 @@ def _route_output(
     applied = state.update(cur_node.id, cur_node.config.save_as, output, next_node.id if next_node else None)
     state_read_only = StateReadOnlyView.from_state(state)
     storage.save_state(state)
-    _record_visit(storage, state, cur_node, output, step, ordinals, applied)
+    _record_visit(storage, state, cur_node, output, step, ordinals, applied, keep_entry_state)
     return _Routed(output=output, next_node=next_node, state_read_only=state_read_only, failure=step.failure)
 
 
@@ -513,6 +544,7 @@ def _start_engine(
     state: StateModel,
     output: ActionNodeOutput | None,
     hard_max_nodes_visited: int,
+    keep_entry_state: bool = False,
 ) -> PresentResponse:
     """Run nodes until the workflow ends, fails, pauses at a question, or runs out of budget.
 
@@ -533,7 +565,9 @@ def _start_engine(
             # The action of the node the engine resumes at has not run yet. Running it is not an
             # attempt, so the state is not updated for it.
             if output is not None:
-                routed = _route_output(workflow_nodes, storage, state, cur_node, output, state_read_only)
+                routed = _route_output(
+                    workflow_nodes, storage, state, cur_node, output, state_read_only, keep_entry_state
+                )
                 if routed.failure is not None:
                     return _node_failed_response(cur_node, state, storage, routed.failure)
                 output = routed.output
@@ -546,6 +580,9 @@ def _start_engine(
             # See ADR 017 §1.
             if cur_node is not None and _visit_cap_reached(cur_node, state):
                 return _visit_cap_response(cur_node, state, storage)
+
+            if cur_node is not None and keep_entry_state:
+                _keep_entry_state(storage, state, cur_node)
 
             if cur_node and isinstance(cur_node.action, BaseAutomaticAction):
                 output = cur_node.action.execute(state_read_only, output)
@@ -773,7 +810,7 @@ class WorkflowEngine:
     def _commit(runtime: SessionRuntime) -> None:
         runtime.storage.save_state(runtime.state)
 
-    def init_new_session(self, workflow_path: Path) -> str:
+    def init_new_session(self, workflow_path: Path, keep_entry_state: bool = False) -> str:
         if self.runtime is not None:
             raise WorkflowEngineError(
                 f"Cannot start a new session while another session is active. "
@@ -790,6 +827,7 @@ class WorkflowEngine:
             self.storage_factory.storage_config(),
             definition_hash=definition_hash,
             definition_form_version=FORM_VERSION if definition_hash is not None else None,
+            keep_entry_state=keep_entry_state,
         )
         with self._session_lock(session.session_id):
             storage = self.storage_factory.build_storage(session.storage)
@@ -849,7 +887,12 @@ class WorkflowEngine:
                 self._commit(runtime)
                 output = bound.output if bound is not None else None
                 response = _start_engine(
-                    runtime.nodes, runtime.storage, runtime.state, output, self.hard_max_nodes_visited
+                    runtime.nodes,
+                    runtime.storage,
+                    runtime.state,
+                    output,
+                    self.hard_max_nodes_visited,
+                    runtime.session.keep_entry_state,
                 )
                 # The outcome is read before the export, which records events of its own after it.
                 reason = _finalize_reason(runtime.state)
@@ -939,6 +982,28 @@ class WorkflowEngine:
         """
         runtime = self._acquire(session_id)
         return runtime.storage.load_records(session_id, node_id=node_id, tail=tail)
+
+    def get_entry_state(self, session_id: str, node_id: str, visit: int, attempt: int) -> EntryState:
+        """What one execution of a node received, for a session that keeps entry states. See ADR 026 §5.
+
+        The two ways of having nothing are told apart: a session started without the switch keeps
+        none and cannot be given any afterwards, while a session that keeps them has none for an
+        execution that never ran.
+        """
+        runtime = self._acquire(session_id)
+        if not runtime.session.keep_entry_state:
+            raise WorkflowRuntimeError(
+                f"Session '{session_id}' keeps no entry states: it was not created with --keep-entry-state"
+            )
+        entry_state = runtime.storage.load_entry_state(session_id, node_id, visit, attempt)
+        if entry_state is None:
+            raise WorkflowRuntimeError(
+                f"Session '{session_id}' has no entry state for node '{node_id}' visit {visit} attempt {attempt}"
+            )
+        return entry_state
+
+    def keeps_entry_state(self, session_id: str) -> bool:
+        return self._acquire(session_id).session.keep_entry_state
 
     def get_definition(self, session_id: str) -> WorkflowModel:
         """The definition the session runs, read afresh through the storage contract. See ADR 022 §2.

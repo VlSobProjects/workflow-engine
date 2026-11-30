@@ -162,12 +162,26 @@ Free, and against the purpose: a run is not repeatable step by step.
 - Supersedes nothing: ADR 021 holds as written.
 
 ## Implementation notes
-- The medium is the storage implementation's concern. For `JsonStorage` the proposal is a directory
-  beside the record stream holding the values by hash and an append-only stream of manifests.
-- Hashing every value at every execution is avoidable by remembering the hash of a value until it is
-  written again; whether it is needed is measured on a shipped loop first.
+- Implementation branch: `feature/adr_026-entry-state-of-a-visit`.
+- `JsonStorage` keeps a directory `entry_states` beside the record stream with two append-only files:
+  `values.jsonl`, one line per distinct value under its hash, and `manifests.jsonl`, one line per
+  execution. A file per value was built first and dropped: a file named by a 64-character hash under
+  a deep session directory passed the path limit of one operating system, found by the walk below.
+- The storage keeps the first entry state under a key, which is how a question presented again keeps
+  nothing more; the engine does not read the store to decide it.
+- The result of `run` and `resume`, and of `init-new-session`, names `keep_entry_state`, so a caller
+  sees which kind of session it holds without opening the session record.
+- Every value is hashed at every execution. Remembering the hash of a value until it is written
+  again was not built: it was not measured as needed.
+- The evidence of the Consumer section: a definition in which one `llm` node is visited twice under
+  the `fake` adapter, a parameter rewritten between the visits, run with `--keep-entry-state` in
+  session `2026-11-30-implementation-2`. The state held the second value; `show-entry-state` of the
+  first visit returned the first; a definition of that one node, bound with it, wrote the same prompt
+  as the first visit had.
 
 ## Change log
+- 2026-11-30: amended in session `2026-11-30-implementation-2` with what the implementation revealed;
+  the decision is unchanged.
 - 2026-11-30: opened in session `2026-11-30-architecture-1` from the note
   `2026-11-30-inputs-of-every-visit`, with the owner's four decisions: a store of its own under the
   storage contract instead of artifacts, values by the hash of their content, a flag and no

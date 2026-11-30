@@ -548,6 +548,36 @@ command success and `4` on an unresolvable session or name.
   the same way. This is where the history of a loop survives: the state keeps one slot per node and
   the next visit overwrites it. Like the journal, a record names a value and never carries it.
 
+### What one visit of a node received
+
+The state keeps one slot per parameter and per node output, and the next write replaces it. After a
+loop, what an earlier visit of a node read is gone. A session created with `--keep-entry-state` keeps
+it: before every execution of an action the engine stores what that execution is about to read.
+
+```
+workflow-engine run --workflow-file my_flow.json --keep-entry-state
+workflow-engine show-entry-state --session-id <SESSION_ID> --node <NODE_ID> --visit 2
+```
+
+- The switch is given once, on `run` or `init-new-session`, and is written into the session record;
+  `resume` does not take it. A session started without it keeps nothing and cannot be given it later.
+  It is off by default: every kept value is one more copy of the data of the run.
+- `show-entry-state` answers for one execution — `--visit` and, inside a visit that was retried,
+  `--attempt` (default `1`), both counted from 1, the ordinals `show-records` prints. Under `--json`
+  it carries `parameters`, each with its `source_node` and its `value` in the codec envelope
+  `show-parameter --json` prints; `outputs`, the output text of every node that had one; and
+  `artifacts`, the logical names with their paths. The content of an artifact is not kept, so an
+  artifact overwritten later is not restored.
+- An execution is kept when it starts, so a question left pending has an entry state before it has a
+  record. A question presented again with no answer in between keeps nothing more.
+- A record of `show-records` names the entry state of its execution in `entry_state`, for example
+  `CLASSIFY.2.1`, and `null` in a session that keeps none.
+- A value is stored once however many executions read it, so the store grows with what the run
+  writes, not with the number of its visits.
+
+This is how one step is tested alone on what it received in an earlier run: read the entry state of
+the visit, and bind its values as the inputs of a definition of that one step.
+
 ### The process a definition resolves to
 
 A definition file is not yet the process the engine runs: the engine fills what the file leaves out —

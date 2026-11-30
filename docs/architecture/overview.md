@@ -486,6 +486,33 @@ prompt and the reply of a model call — is written as an artifact the record th
 The engine never reads the stream back during a run. It exists for the reader who explains a
 finished, failed or abandoned run from the session directory alone, through `show-records`.
 
+## Entry states (see ADR 026)
+
+A session created with `--keep-entry-state` keeps the state at the entry of every execution of an
+action, so a step can be tested alone on what it received. The switch is written into the session
+record when the session is created and read from there by every later call; no configuration key and
+no key of the definition sets it.
+
+Before an action runs — an automatic one before `execute`, an interactive one before it presents its
+question — the engine hands the storage an `EntryState` under the node id and the visit and attempt
+ordinals of ADR 017, the ones the record of that execution carries. It holds the parameters with the
+node that wrote each and the codec envelope of its value, the output text of every node, and the
+artifacts by name and path. The content of an artifact is not copied. A visit refused on entry by a
+cap runs no action and keeps nothing; a question presented again keeps nothing more, because the
+storage keeps the first entry state under a key.
+
+The persistence contract gains two operations, `keep_entry_state` and `load_entry_state`. An
+implementation stores a value once however many entry states name it. `JsonStorage` keeps a directory
+`entry_states` beside the record stream with two append-only files: `values.jsonl`, one line per
+distinct value under the SHA-256 of its canonical JSON, and `manifests.jsonl`, one line per execution
+naming each value by that hash. Values are appended before the manifest that names them. The engine
+writes the store and never reads it back during a run; the state file does not grow with it.
+
+The record of a visit carries `entry_state`, the key of the kept entry state or null, and never a
+value. `show-entry-state --session-id --node --visit [--attempt]` is the read surface, an info
+command: a session that keeps none and an execution that has none are resolution errors that say
+which.
+
 ## Sessions
 
 A session owns a directory under `<work_dir>/sessions/<session_id>/`, which is the `work_dir` of the run.
@@ -497,6 +524,7 @@ Next to the run files it holds `session.json`, the session record. See ADR 004.
 | `work_dir` | The session directory itself |
 | `flow_id`, `schema_version` | The workflow the session was started from |
 | `storage` | The storage settings the session was created with |
+| `keep_entry_state` | Whether the session keeps the state at the entry of every execution (ADR 026); absent from an older session, which keeps none |
 | `definition_hash`, `definition_form_version` | The hash of the process as it was resolved when the session was created, and the version of the form it was taken over (ADR 025); absent from a session created before them, `null` for a definition that did not build |
 | `timestamp` | When the session was created |
 
@@ -599,6 +627,8 @@ written in, rather than as the Python repr `str()` would produce (ADR 016).
   `--node`;
 - `show-records` to read the node records of a session, one per concluded node visit, bounded and
   filtered the same way;
+- `show-entry-state` to read what one execution of a node received, for a session created with
+  `--keep-entry-state`, which `run` and `init-new-session` accept (see "Entry states");
 - `show-definition` to print the resolved definition of a definition file, with no session, or of
   the process a session runs (see "Resolved definition");
 - `report` to write one self-contained HTML document of a session, into its directory or to
