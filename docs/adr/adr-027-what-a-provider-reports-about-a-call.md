@@ -1,10 +1,10 @@
 # ADR 027: What a provider reports about a call
 
 ## Status
-Implementing
+Accepted
 
 ## Active branch
-`feature/adr_027-provider-call-report`
+—
 
 ## Context
 
@@ -193,6 +193,7 @@ Each narrower. Rejected: the reply contract and every adapter would change twice
 - Supersedes nothing: the member is added to the reply and to the details.
 
 ## Implementation notes
+- Implementation branch: `feature/adr_027-provider-call-report`, merged into `development` on 2026-11-30.
 - Built in session `2026-11-30-implementation-3`: the report in the reply contract, the reserved names
   and the two checks in `providers/base_provider.py`, the declaration as the class attribute
   `REPORTED_FACTS` — a class attribute and not registry metadata, so `lmstudio` inherits what
@@ -228,6 +229,8 @@ Each narrower. Rejected: the reply contract and every adapter would change twice
   up and decides none of that note's questions.
 
 ## Change log
+- 2026-11-30: Accepted on `development` at the merge, with the evidence of the Consumer section in the
+  implementation notes.
 - 2026-11-30: amended in session `2026-11-30-implementation-4` with what the servers were observed
   to answer: `ollama_systemone` reports the time it measured, since its server's reply states no
   timing (§4); the loaded context of `lmstudio` only while one instance is resident (§4); a lookup
