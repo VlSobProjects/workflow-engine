@@ -12,7 +12,7 @@ from workflow_engine.bootstrap.config_loader import WorkflowEngineConfiguration
 from workflow_engine.exceptions import WorkflowConfigurationError, WorkflowRuntimeError
 from workflow_engine.models.state import StateModel
 from workflow_engine.models.workflow import WorkflowModel
-from workflow_engine.tools import parameter_from_dict, parameter_from_dict_optional
+from workflow_engine.tools import parameter_from_dict, parameter_from_dict_default, parameter_from_dict_optional
 
 SESSION_DIRECTORY = "sessions"
 SESSION_FILE = "session.json"
@@ -31,6 +31,9 @@ class WorkflowSession:
     # that did not build.
     definition_hash: str | None = None
     definition_form_version: str | None = None
+    # Whether the session keeps the state at the entry of every execution of an action. Given once,
+    # when the session is created, so that every visit of the session has one or none. See ADR 026 §5.
+    keep_entry_state: bool = False
 
     def create_state(self, workflow: WorkflowModel, workflow_dir: Path | None = None) -> StateModel:
         return StateModel(
@@ -63,6 +66,7 @@ class WorkflowSession:
             "storage": dict(self.storage),
             "definition_hash": self.definition_hash,
             "definition_form_version": self.definition_form_version,
+            "keep_entry_state": self.keep_entry_state,
         }
 
     @classmethod
@@ -76,6 +80,7 @@ class WorkflowSession:
             storage=MappingProxyType(parameter_from_dict(session, "storage", dict)),
             definition_hash=parameter_from_dict_optional(session, "definition_hash", str),
             definition_form_version=parameter_from_dict_optional(session, "definition_form_version", str),
+            keep_entry_state=parameter_from_dict_default(session, "keep_entry_state", bool, False),
         )
 
 
@@ -159,6 +164,7 @@ class WorkflowSessionsFactory:
         storage_config: MappingProxyType[str, str],
         definition_hash: str | None = None,
         definition_form_version: str | None = None,
+        keep_entry_state: bool = False,
     ) -> WorkflowSession:
         session_id = self._create_session_id()
         session_dir = self.session_dir(session_id)
@@ -176,6 +182,7 @@ class WorkflowSessionsFactory:
                 storage=storage_config,
                 definition_hash=definition_hash,
                 definition_form_version=definition_form_version,
+                keep_entry_state=keep_entry_state,
             )
             with session_path.open(mode="w", encoding="utf-8") as session_file:
                 json.dump(session.to_dict(), session_file)

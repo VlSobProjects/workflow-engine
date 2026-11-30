@@ -114,6 +114,9 @@ class NodeRecord:
     writes: list[ParamWriteRecord] = field(default_factory=list)
     artifacts: list[str] = field(default_factory=list)
     details: dict[str, object] = field(default_factory=dict)
+    # The key of the entry state kept for this execution, or None for a session that keeps none.
+    # The record names it and never carries its values. See ADR 026 §4.
+    entry_state: str | None = field(default=None)
     timestamp: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
     record_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
@@ -133,6 +136,7 @@ class NodeRecord:
             "writes": [write.to_dict() for write in self.writes],
             "artifacts": list(self.artifacts),
             "details": self.details,
+            "entry_state": self.entry_state,
         }
 
     @classmethod
@@ -164,6 +168,7 @@ class NodeRecord:
                 if name is not None
             ],
             details=parameter_from_dict_default(data, "details", dict, {}),
+            entry_state=parameter_from_dict_optional(data, "entry_state", str),
         )
 
 

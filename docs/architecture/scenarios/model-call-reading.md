@@ -21,7 +21,7 @@
   the bench has kept the four things below for every item and repeat; the recount ends in the bench,
   with no engine command.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 016, ADR 017, ADR 018,
-  ADR 021, ADR 025, ADR 026 (Draft), ADR 027 (Draft)
+  ADR 021, ADR 025, ADR 026, ADR 027 (Draft)
 
 ## The consumer
 
@@ -100,6 +100,7 @@ the engine does not promise it.
 | `show-parameter --json` | a value in the codec envelope that `--input` and `set-input` of another session accept unchanged — the way one step is tested alone on what an earlier run kept | `README.md` (Reading a session) | ADR 018, ADR 012 | contract |
 | The `fake` adapter | scripted `replies` in the provider block, `reply` and `error` as call options, no network | `README.md`; `help-component --component-type providers --component-name fake` | ADR 014 | contract |
 | The definition file passed to `--workflow-file` | the bytes the bench keeps as its evidence of what ran, identified by the SHA-256 of their canonical JSON — UTF-8, keys sorted, no insignificant whitespace; the engine reads the file and never rewrites it | `README.md` | ADR 007 | contract |
+| `--keep-entry-state` and `show-entry-state --json` | a session that keeps what every execution received; the parameters of one visit in the codec envelope, bound as the inputs of the step tested alone; `entry_state` of a record | `README.md` (What one visit of a node received); overview (Entry states) | ADR 026 | contract |
 | `show-definition --json` and `data.definition` of a run | the resolved definition of the file the bench passes, read before a reading, and its `hash` kept beside every kept run; `hash` against `hash_at_start` in the result of `run` and `resume` | `README.md` (The process a definition resolves to); overview (Resolved definition) | ADR 025 | contract |
 | The session's copy of the definition | the file `workflow.json` in the session's storage directory; not read by the bench since EX-49 (2026-11-27, both ADR 002 and ADR 016 are relied on) | overview (Storage) | — | **implementation** |
 
@@ -156,10 +157,9 @@ change of the engine.
    keeps only the last write of a parameter; deferred to an ADR (EX-39, 2026-11-19, the value written
    at every visit of a node). The bench takes the whole state at the entry of a visit and asks for
    it on every node, switched on for a session (EX-48, 2026-11-27, the state at the entry of a visit
-   is what a step tested alone takes): Draft ADR 026, a session started with `--keep-entry-state`
-   and read by `show-entry-state`. Until then a node
-   visited more than once, or one whose parameters another node wrote after its visit, cannot be
-   tested alone.
+   is what a step tested alone takes): ADR 026, a session started with `--keep-entry-state` and
+   read by `show-entry-state`, built in session `2026-11-30-implementation-2`. A session started
+   without the switch still cannot be tested step by step.
 5. **The pin.** The bench pins a commit of `development`; a tag is what the engine undertakes to keep
    (EX-40). A pin on a range of versions needs the published contract and a version policy first.
    The bench stays at a commit and moves to a tag once one carries what it needs (EX-49).

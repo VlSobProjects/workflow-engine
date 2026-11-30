@@ -20,6 +20,7 @@ from workflow_engine.cli.use_cases import (
     set_input,
     set_limit,
     show_definition,
+    show_entry_state,
     show_journal,
     show_parameter,
     show_records,
@@ -121,6 +122,18 @@ def _input_arg(required: bool) -> CommandArgs:
     )
 
 
+def _keep_entry_state_arg() -> CommandArgs:
+    return CommandArgs(
+        key="--keep-entry-state",
+        help=(
+            "Keep the state at the entry of every execution of an action, so a step can be tested alone "
+            "afterwards (see show-entry-state). Given when the session is created and never changed"
+        ),
+        required=False,
+        action="store_true",
+    )
+
+
 def _export_dir_arg() -> CommandArgs:
     return CommandArgs(
         key="--export-dir",
@@ -147,6 +160,7 @@ def _get_command(command_name: CommandName) -> Command:
                         help="Maximum number of nodes to visit in the workflow",
                         required=False,
                     ),
+                    _keep_entry_state_arg(),
                 ],
             )
         case CommandName.RUN:
@@ -161,6 +175,7 @@ def _get_command(command_name: CommandName) -> Command:
                     ),
                     _input_arg(required=False),
                     _export_dir_arg(),
+                    _keep_entry_state_arg(),
                 ],
             )
         case CommandName.SET_INPUT:
@@ -297,6 +312,26 @@ def _get_command(command_name: CommandName) -> Command:
                     CommandArgs(
                         key="--session-id",
                         help="Resolve the definition this session runs",
+                        required=False,
+                    ),
+                ],
+            )
+        case CommandName.SHOW_ENTRY_STATE:
+            return Command(
+                command=CommandName.SHOW_ENTRY_STATE,
+                help=(
+                    "Show what one execution of a node received: the parameters and node outputs by value, "
+                    "the artifacts by name. For a session created with --keep-entry-state"
+                ),
+                runner=show_entry_state,
+                args=[
+                    _session_id_arg(),
+                    CommandArgs(key="--node", help="Node id"),
+                    CommandArgs(key="--visit", type=int, help="Which visit of the node, counted from 1"),
+                    CommandArgs(
+                        key="--attempt",
+                        type=int,
+                        help="Which attempt inside the visit, counted from 1 (default: 1)",
                         required=False,
                     ),
                 ],

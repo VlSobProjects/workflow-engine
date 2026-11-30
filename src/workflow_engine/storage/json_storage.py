@@ -1,12 +1,15 @@
 import dataclasses
+import hashlib
 import json
 import os
 import tempfile
 import time
 from collections import deque
 from pathlib import Path
+from typing import cast
 
 from workflow_engine.exceptions import StateLoadError, WorkflowConfigurationError
+from workflow_engine.models.entry_state import EntryState, entry_state_key
 from workflow_engine.models.node import WorkflowNodeModel
 from workflow_engine.models.node_record import NodeRecord, RecordPage
 from workflow_engine.models.state import ActionParameter, ArtifactEvent, GuardRecord, SessionEvent, StateModel
@@ -18,6 +21,9 @@ from workflow_engine.tools import common_encoder
 STATE_FILE = "state.json"
 WORKFLOW_FILE = "workflow.json"
 RECORDS_FILE = "records.jsonl"
+ENTRY_STATES_DIR = "entry_states"
+ENTRY_MANIFESTS_FILE = "manifests.jsonl"
+ENTRY_VALUES_FILE = "values.jsonl"
 
 
 def workflow_encoder(obj):
@@ -96,6 +102,14 @@ def write_json_atomically(target: Path, payload: object, encoder) -> None:
         raise
 
 
+@dataclasses.dataclass(slots=True)
+class _EntryIndex:
+    """What the entry state store of one session holds: its manifests by key and the hashes of its values."""
+
+    manifests: dict[str, dict[str, object]]
+    hashes: set[str]
+
+
 class JsonStorage(Storage):
     """JSON Storage class for states and workflows."""
 
@@ -114,6 +128,7 @@ class JsonStorage(Storage):
         if not path.is_absolute():
             path = Path.cwd() / path
         self.storage_dir = path.resolve(strict=False)
+        self._entry_indexes: dict[str, _EntryIndex] = {}
 
     def load_workflow(self, session_id) -> WorkflowModel:
         return self.upload_workflow_from_file(self.storage_dir.joinpath(session_id).joinpath(WORKFLOW_FILE))
@@ -205,6 +220,131 @@ class JsonStorage(Storage):
                 "records_file", f"Failed to read node records at path: {records_file.absolute()}"
             ) from ex
         return RecordPage(records=list(selected), total=total)
+
+    def _entry_states_dir(self, session_id: str) -> Path:
+        return self.storage_dir / session_id / ENTRY_STATES_DIR
+
+    @staticmethod
+    def _entry_lines(path: Path) -> list[dict[str, object]]:
+        """The lines of one of the two entry state files, each a JSON object.
+
+        A file that is not there is an empty store. A line that does not parse fails the read, as it
+        does for the record stream: the file is only ever added to, so a broken line is a damaged
+        file and not a shorter history.
+        """
+        if not path.is_file():
+            return []
+        lines: list[dict[str, object]] = []
+        try:
+            with path.open(encoding="utf-8-sig") as f:
+                for number, line in enumerate(f, start=1):
+                    if not line.strip():
+                        continue
+                    try:
+                        lines.append(json.loads(line))
+                    except json.JSONDecodeError as ex:
+                        raise StateLoadError(
+                            "entry_states",
+                            f"Invalid JSON format in entry state file at line {number}: {path.absolute()}",
+                        ) from ex
+        except OSError as ex:
+            raise StateLoadError("entry_states", f"Failed to read entry states at path: {path.absolute()}") from ex
+        return lines
+
+    def _entry_index(self, session_id: str) -> _EntryIndex:
+        """What the store of a session already holds, read once per storage and kept beside what is added."""
+        index = self._entry_indexes.get(session_id)
+        if index is None:
+            entry_dir = self._entry_states_dir(session_id)
+            manifests: dict[str, dict[str, object]] = {}
+            for manifest in self._entry_lines(entry_dir / ENTRY_MANIFESTS_FILE):
+                manifests.setdefault(str(manifest["key"]), manifest)
+            hashes = {str(line["hash"]) for line in self._entry_lines(entry_dir / ENTRY_VALUES_FILE)}
+            index = _EntryIndex(manifests=manifests, hashes=hashes)
+            self._entry_indexes[session_id] = index
+        return index
+
+    @staticmethod
+    def _value_line(value: object) -> tuple[str, str]:
+        """The hash of a value and the line that stores it. See ADR 026 §3.
+
+        The hash is taken over the canonical JSON of the value: UTF-8, keys sorted, no insignificant
+        whitespace, written with the encoder the state itself is written with.
+        """
+        content = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=state_encoder)
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        return digest, f'{{"hash":"{digest}","value":{content}}}'
+
+    def keep_entry_state(self, session_id: str, entry_state: EntryState) -> None:
+        """Append the manifest of one execution, storing each value it names once.
+
+        The values are appended before the manifest that names them, so a manifest never names a
+        value that is not there; a value without a manifest is an unused line and harms nothing.
+        """
+        index = self._entry_index(session_id)
+        if entry_state.key in index.manifests:
+            return
+        entry_dir = self._entry_states_dir(session_id)
+        new_lines: dict[str, str] = {}
+
+        def kept(value: object) -> str:
+            digest, line = self._value_line(value)
+            if digest not in index.hashes:
+                new_lines[digest] = line
+            return digest
+
+        manifest = {
+            **entry_state.to_dict(),
+            "parameters": {
+                name: {"source_node": parameter["source_node"], "hash": kept(parameter["value"])}
+                for name, parameter in entry_state.parameters.items()
+            },
+            "outputs": {node_id: kept(text) for node_id, text in entry_state.outputs.items()},
+        }
+        try:
+            self._ensure_storage_directory()
+            entry_dir.mkdir(parents=True, exist_ok=True)
+            if new_lines:
+                with (entry_dir / ENTRY_VALUES_FILE).open("a", encoding="utf-8") as f:
+                    f.write("".join(line + "\n" for line in new_lines.values()))
+            with (entry_dir / ENTRY_MANIFESTS_FILE).open("a", encoding="utf-8") as f:
+                f.write(json.dumps(manifest, sort_keys=True) + "\n")
+        except WorkflowConfigurationError:
+            raise
+        except Exception as ex:
+            raise StateLoadError(
+                "entry_states",
+                f"Failed to keep an entry state at path: {entry_dir.resolve(strict=False)}: {type(ex).__name__}: {ex}",
+            ) from ex
+        index.hashes.update(new_lines)
+        index.manifests[entry_state.key] = manifest
+
+    def load_entry_state(self, session_id: str, node_id: str, visit: int, attempt: int) -> EntryState | None:
+        manifest = self._entry_index(session_id).manifests.get(entry_state_key(node_id, visit, attempt))
+        if manifest is None:
+            return None
+        values_file = self._entry_states_dir(session_id) / ENTRY_VALUES_FILE
+        values = {str(line["hash"]): line["value"] for line in self._entry_lines(values_file)}
+
+        def value_of(digest: object) -> object:
+            if digest not in values:
+                raise StateLoadError(
+                    "entry_states", f"Entry state {manifest['key']} names a value that is not stored: {digest}"
+                )
+            return values[cast(str, digest)]
+
+        parameters = cast(dict[str, dict[str, object]], manifest["parameters"])
+        outputs = cast(dict[str, object], manifest["outputs"])
+        return EntryState.from_dict(
+            {
+                **manifest,
+                "parameters": {
+                    name: {"source_node": parameter["source_node"], "value": value_of(parameter["hash"])}
+                    for name, parameter in parameters.items()
+                },
+                "outputs": {node: value_of(digest) for node, digest in outputs.items()},
+            }
+        )
 
     def save_state(self, state: StateModel) -> None:
         """Save state to state file."""

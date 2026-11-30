@@ -8,6 +8,7 @@ from workflow_engine.bootstrap.config_loader import load_config_file
 from workflow_engine.cli.contract import CommandName, CommandResult, CommandStatus
 from workflow_engine.cli.presenters import (
     render_definition_text,
+    render_entry_state_text,
     render_journal_text,
     render_parameters_list_text,
     render_records_text,
@@ -94,7 +95,8 @@ def _with_export_destination(result: CommandResult, engine: WorkflowEngine) -> C
 
 def init_session(command_name: CommandName, args: Namespace) -> CommandResult:
     engine = _get_engine(args)
-    session_id = engine.init_new_session(workflow_path=Path(args.workflow_file))
+    keep_entry_state = bool(getattr(args, "keep_entry_state", False))
+    session_id = engine.init_new_session(workflow_path=Path(args.workflow_file), keep_entry_state=keep_entry_state)
     if args.max_nodes_visited is not None:
         engine.set_session_limits(session_id=session_id, max_nodes_visited=args.max_nodes_visited)
     return CommandResult(
@@ -102,7 +104,11 @@ def init_session(command_name: CommandName, args: Namespace) -> CommandResult:
         command_status=CommandStatus.COMPLETED,
         session_id=session_id,
         message=f"Session {session_id} initialized for workflow {args.workflow_file}",
-        data={"session_id": session_id, "workflow_path": args.workflow_file},
+        data={
+            "session_id": session_id,
+            "workflow_path": args.workflow_file,
+            "keep_entry_state": keep_entry_state,
+        },
     )
 
 
@@ -131,12 +137,15 @@ def _run_result(
     result.data["deliverables"] = engine.get_deliverables(session_id)
     result.data["inputs"] = engine.get_inputs(session_id)
     result.data["definition"] = engine.get_definition_identity(session_id)
+    result.data["keep_entry_state"] = engine.keeps_entry_state(session_id)
     return _with_export_destination(_with_pending_question(result, res, state_view), engine)
 
 
 def run_workflow(command_name: CommandName, args: Namespace) -> CommandResult:
     engine = _get_engine(args)
-    session_id = engine.init_new_session(workflow_path=Path(args.workflow_file))
+    session_id = engine.init_new_session(
+        workflow_path=Path(args.workflow_file), keep_entry_state=bool(getattr(args, "keep_entry_state", False))
+    )
     assignments = _parse_input_assignments(args)
     if assignments:
         engine.set_inputs(session_id=session_id, assignments=assignments)
@@ -335,6 +344,25 @@ def show_records(command_name: CommandName, args: Namespace) -> CommandResult:
             command_name, state, session_id, {"records": records, "count": len(records), "total": page.total}
         )
     return _read_result(command_name, state, session_id, None, render_records_text(session_id, records, page.total))
+
+
+def show_entry_state(command_name: CommandName, args: Namespace) -> CommandResult:
+    """What one execution of a node received, in the form another session binds. See ADR 026 §5.
+
+    A parameter is given in the codec envelope `show-parameter --json` prints, so a step is tested
+    alone on exactly the values it read. A session that keeps no entry states and an execution that
+    has none are resolution errors, each saying which.
+    """
+    engine = _get_engine(args)
+    session_id = args.session_id
+    attempt = getattr(args, "attempt", None) or 1
+    if args.visit < 1 or attempt < 1:
+        raise WorkflowEngineError("--visit and --attempt are counted from 1")
+    state = engine.get_status(session_id=session_id)
+    entry_state = engine.get_entry_state(session_id, args.node, args.visit, attempt).to_dict()
+    if args.json:
+        return _read_result(command_name, state, session_id, entry_state)
+    return _read_result(command_name, state, session_id, None, render_entry_state_text(session_id, entry_state))
 
 
 def show_definition(command_name: CommandName, args: Namespace) -> CommandResult:

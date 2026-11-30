@@ -92,6 +92,8 @@ def _record_line(record: dict[str, object]) -> str:
     details = cast(dict, record.get("details") or {})
     if details:
         parts.append(f"details: {render_value_as_text(details)}")
+    if record.get("entry_state"):
+        parts.append("entry state kept")
     return "  ".join(parts)
 
 
@@ -139,4 +141,31 @@ def render_definition_text(definition: dict[str, object]) -> str:
     lines.extend(_definition_node_line(cast(dict, node)) for node in nodes)
     for entry in cast(list, process["files"]):
         lines.append(f"file {entry['path']} ({entry['node_id']} {entry['parameter']}): {entry['status']}")
+    return "\n".join(lines)
+
+
+def render_entry_state_text(session_id: str, entry_state: dict[str, object]) -> str:
+    """The operator form of `show-entry-state`: what the execution received, one line per name.
+
+    A parameter shows its codec and the node that wrote it before its value, an output its node. The
+    values are whole: the reader asked for one execution of one node. See ADR 026 §5.
+    """
+    parameters = cast(dict, entry_state["parameters"])
+    outputs = cast(dict, entry_state["outputs"])
+    artifacts = cast(dict, entry_state["artifacts"])
+    lines = [
+        f"Entry state of {entry_state['node_id']} visit {entry_state['visit']} attempt {entry_state['attempt']} "
+        f"in session {session_id} ({entry_state['timestamp']}):",
+        f"Parameters ({len(parameters)}):",
+    ]
+    for name, parameter in parameters.items():
+        value = cast(dict, parameter["value"])
+        lines.append(
+            f"- {name}: {value.get('object_type')} (written by {parameter['source_node']}) = "
+            f"{render_value_as_text(value.get('object'))}"
+        )
+    lines.append(f"Outputs ({len(outputs)}):")
+    lines.extend(f"- {node_id} = {text}" for node_id, text in outputs.items())
+    lines.append(f"Artifacts ({len(artifacts)}):")
+    lines.extend(f"- {name}: {path}" for name, path in artifacts.items())
     return "\n".join(lines)
