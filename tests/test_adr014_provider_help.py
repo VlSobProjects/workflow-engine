@@ -53,7 +53,7 @@ class TestWhatTheEntryTells:
         assert payload is not None
         component = cast(dict[str, object], payload["component"])
         parameters = cast(dict[str, dict[str, object]], component["parameters"])
-        assert set(parameters) == {"reply", "error", "message"}
+        assert set(parameters) == {"reply", "error", "message", "report"}
         assert all(not parameter["required"] for parameter in parameters.values())
 
     def test_the_entry_names_the_configuration_keys_the_adapter_reads(self):

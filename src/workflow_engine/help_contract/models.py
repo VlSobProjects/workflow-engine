@@ -185,19 +185,50 @@ class GuardComponent(HelpComponent):
         return payload
 
 
+REPORT_GROUPS: Final[tuple[str, ...]] = ("model", "request", "metrics")
+"""The groups of the report of a call, in the order the payload lists them. See ADR 027 §1."""
+
+
+@dataclass(frozen=True)
+class ReportedFactHelp:
+    """One fact an adapter may report about a call. ``source`` is None where the adapter states it
+    per call; ``reserved`` marks a name whose meaning and unit the engine fixes. See ADR 027 §2 and §3."""
+
+    group: str
+    name: str
+    description: str
+    unit: str | None
+    source: str | None
+    reserved: bool
+
+    def to_payload(self) -> dict[str, object]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "unit": self.unit,
+            "source": self.source,
+            "reserved": self.reserved,
+        }
+
+
 @dataclass(frozen=True)
 class ProviderComponent(HelpComponent):
     """A provider adapter. ``constraint_levels`` are the answer-constraint levels it translates into its
-    protocol, sorted, empty for an adapter that translates none. See ADR 024 §2."""
+    protocol, sorted, empty for an adapter that translates none. See ADR 024 §2. ``reported_facts``
+    are the facts it may report about a call, in the order it declares them. See ADR 027 §2."""
 
     component_type: ClassVar[ComponentType] = ComponentType.PROVIDER
     configuration_keys: tuple[str, ...] = ()
     constraint_levels: tuple[str, ...] = ()
+    reported_facts: tuple[ReportedFactHelp, ...] = ()
 
     def to_payload(self) -> dict[str, object]:
         payload = super().to_payload()
         payload["configuration_keys"] = list(self.configuration_keys)
         payload["constraint_levels"] = list(self.constraint_levels)
+        payload["reported_facts"] = {
+            group: [fact.to_payload() for fact in self.reported_facts if fact.group == group] for group in REPORT_GROUPS
+        }
         return payload
 
 

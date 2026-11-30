@@ -26,12 +26,18 @@ from typing import Any, ClassVar
 from workflow_engine.exceptions import WorkflowRuntimeError
 from workflow_engine.providers.base_provider import (
     AppliedConstraint,
+    CallReport,
     ConstraintLevel,
+    FactDeclaration,
+    FactGroup,
+    FactSource,
     FinalizeReason,
     ProviderCall,
     ProviderErrorClass,
     ProviderReply,
     ProviderSettings,
+    ReportedFact,
+    reserved_fact,
 )
 from workflow_engine.registry.provider_registry import (
     ProviderOperatorMetadata,
@@ -44,6 +50,7 @@ from workflow_engine_providers.openai_compatible import (
     OpenAICompatibleProvider,
     classify_status,
     text_of,
+    with_report,
 )
 
 ADAPTER_NAME = "lmstudio"
@@ -89,6 +96,13 @@ INSTANCE_ID_KEY = "instance_id"
 
 LISTED_INSTANCE_ID_KEY = "id"
 """How the model listing names the same thing. The two differ in the server's API, not here."""
+QUANTIZATION_FACT = "quantization"
+CONTEXT_LENGTH_FACT = "context_length"
+CONTEXT_LENGTH_MAX_FACT = "context_length_max"
+LOOKUP_TIMEOUT_SECONDS = 10.0
+"""The longest a lookup may take. It follows a call that already succeeded, so it is never given the
+call's own timeout: a listing that does not answer at once costs the facts, not the run."""
+
 KEEP_LOADED_ON = (FinalizeReason.PAUSED,)
 """The one outcome that keeps a model resident: an answer is expected shortly, so a release would
 only be followed by a reload a minute later. Every other outcome ends the run. See ADR 014 §2."""
@@ -140,6 +154,20 @@ adapter cannot know that two spellings of a URL reach one machine.
 """
 
 
+_MODEL_FACTS: dict[tuple[str, str], CallReport] = {}
+"""Per model API root and model, what the server's listing told about it. See ADR 027 §4.
+
+Kept for the life of the process, and dropped for a model by a load this adapter performs: the
+adapter then knows the instance was replaced, and the window of the instance before is no longer a
+fact of the model that answers. A resumed session is another process and asks again.
+"""
+
+
+def reset_model_facts() -> None:
+    """Forget what was looked up, so the next call of a model asks the server again."""
+    _MODEL_FACTS.clear()
+
+
 def reset_residency() -> None:
     """Forget what the run holds, releasing nothing: the server keeps whatever it keeps.
 
@@ -189,6 +217,12 @@ class LmStudioResidencyError(WorkflowRuntimeError):
         "is re-checked before anything is released, and the server is right when the two disagree.",
         "A model left resident is never a failed workflow. A release that fails is reported on the "
         "response of the run and changes neither its outcome nor its exit code.",
+        "After an answered call the adapter reads the model listing and reports the quantization of the "
+        "model, the context it is loaded with and the largest it supports, from the source 'lookup'. The "
+        "answer is kept per model for the life of the process and asked again after a load this adapter "
+        "performs. The loaded context is reported only while the server holds exactly one instance of "
+        "the model, since the listing does not say which of several answered. The server has no digest.",
+        "A lookup that fails never fails the call: its facts are absent from the report.",
     ],
     metadata=ProviderOperatorMetadata(
         description=(
@@ -225,6 +259,13 @@ class LmStudioProvider(OpenAICompatibleProvider):
     """An LM Studio adapter that owns the models it loads and releases them when the run is over."""
 
     OWN_OPTIONS: ClassVar[tuple[str, ...]] = (*OpenAICompatibleProvider.OWN_OPTIONS, RELEASE_OPTION)
+
+    REPORTED_FACTS: ClassVar[tuple[FactDeclaration, ...]] = (
+        *OpenAICompatibleProvider.REPORTED_FACTS,
+        reserved_fact(FactGroup.MODEL, QUANTIZATION_FACT).declared(FactSource.LOOKUP),
+        reserved_fact(FactGroup.MODEL, CONTEXT_LENGTH_FACT).declared(FactSource.LOOKUP),
+        reserved_fact(FactGroup.MODEL, CONTEXT_LENGTH_MAX_FACT).declared(FactSource.LOOKUP),
+    )
 
     def translate_constraint(self, call: ProviderCall) -> tuple[dict[str, Any] | None, AppliedConstraint]:
         """The JSON-only level in LM Studio's dialect; every other case as the protocol adapter does it.
@@ -431,7 +472,53 @@ class LmStudioProvider(OpenAICompatibleProvider):
                 model=model,
             )
         residency.holdings[instance_id] = _Holding(owner=self.name, model=model, load_config=load_config)
+        # The instance that answers from here on is another one, loaded with this block's settings.
+        _MODEL_FACTS.pop((self.api_base_url, model), None)
         return None
+
+    def _looked_up_facts(self, model: str, timeout: float) -> CallReport | None:
+        """What the server's listing tells about the model a call just used. See ADR 027 §4.
+
+        Asked once per model and process, and again after a load this adapter performed. A listing
+        that cannot be read, or that does not carry the model, gives None and is not remembered.
+        """
+        cache_key = (self.api_base_url, model)
+        cached = _MODEL_FACTS.get(cache_key)
+        if cached is not None:
+            return cached
+        payload, _ = self._native_call(MODELS_PATH, None, min(timeout, LOOKUP_TIMEOUT_SECONDS))
+        entries = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(entries, list):
+            return None
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("key") == model:
+                facts = CallReport(model=self._facts_of_listed_model(entry))
+                _MODEL_FACTS[cache_key] = facts
+                return facts
+        return None
+
+    @staticmethod
+    def _facts_of_listed_model(entry: dict[str, Any]) -> dict[str, ReportedFact]:
+        """The facts one entry of the listing states; a member it does not carry is a fact that is absent.
+
+        The loaded context is taken only where exactly one instance is resident: with several, the
+        listing does not say which of them answered, and nothing is inferred.
+        """
+        facts: dict[str, ReportedFact] = {}
+        quantization = entry.get("quantization")
+        name = quantization.get("name") if isinstance(quantization, dict) else None
+        if isinstance(name, str) and name:
+            facts[QUANTIZATION_FACT] = ReportedFact(name, FactSource.LOOKUP)
+        instances = entry.get("loaded_instances")
+        if isinstance(instances, list) and len(instances) == 1 and isinstance(instances[0], dict):
+            config = instances[0].get("config")
+            loaded = config.get("context_length") if isinstance(config, dict) else None
+            if isinstance(loaded, int) and not isinstance(loaded, bool):
+                facts[CONTEXT_LENGTH_FACT] = ReportedFact(loaded, FactSource.LOOKUP)
+        largest = entry.get("max_context_length")
+        if isinstance(largest, int) and not isinstance(largest, bool):
+            facts[CONTEXT_LENGTH_MAX_FACT] = ReportedFact(largest, FactSource.LOOKUP)
+        return facts
 
     def _clear_the_server_once(self, residency: _ServerResidency, timeout: float) -> None:
         """Under a widened permission, empty the server before this run first looks at it.
@@ -503,6 +590,8 @@ class LmStudioProvider(OpenAICompatibleProvider):
     def complete(self, call: ProviderCall) -> ProviderReply:
         """Make sure the model is resident, perform the inherited call, then release if asked.
 
+        An answered call is followed by the lookup of the model's facts, which never fails it.
+
         The release happens whether the call was answered or refused: a node that asked for the
         memory back asked for it either way, and a failed call has just as little use for a resident
         model as a successful one.
@@ -512,6 +601,9 @@ class LmStudioProvider(OpenAICompatibleProvider):
         if failure is not None:
             return failure
         reply = super().complete(call)
+        if not reply.failed:
+            # Before a release the node asked for: afterwards the listing no longer holds the instance.
+            reply = with_report(reply, self._looked_up_facts(call.model, timeout))
         if call.options.get(RELEASE_OPTION):
             self._release_model(call.model, timeout)
         return reply

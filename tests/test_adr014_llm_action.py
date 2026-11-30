@@ -491,6 +491,7 @@ class TestTheCallFacts:
             "constraint_requested": "none",
             "constraint_applied": "none",
             "usage": {"prompt_tokens": 11, "completion_tokens": 7},
+            "report": {"model": {}, "request": {}, "metrics": {}},
         }
 
     def test_the_facts_overwrite_what_an_earlier_call_wrote(self, tmp_path, provider_seat_guard):
@@ -538,6 +539,7 @@ class TestTheCallFacts:
             "constraint_requested": "none",
             "constraint_applied": "none",
             "usage": {"prompt_tokens": None, "completion_tokens": None},
+            "report": {"model": {}, "request": {}, "metrics": {}},
         }
 
     def test_an_adapter_that_raises_still_leaves_the_facts(self, tmp_path, provider_seat_guard):

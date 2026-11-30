@@ -21,6 +21,7 @@ server was already holding is left where it is.
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
@@ -30,19 +31,26 @@ from typing import Any, ClassVar
 from workflow_engine.exceptions import WorkflowConfigurationError, WorkflowRuntimeError
 from workflow_engine.providers.base_provider import (
     BaseProvider,
+    CallReport,
+    FactDeclaration,
+    FactGroup,
+    FactSource,
     FinalizeReason,
     ProviderCall,
     ProviderErrorClass,
     ProviderReply,
     ProviderSettings,
     ProviderUsage,
+    ReportedFact,
+    reserved_fact,
 )
 from workflow_engine.registry.provider_registry import (
     ProviderOperatorMetadata,
     ProviderOptionDoc,
     register_provider,
 )
-from workflow_engine_providers.openai_compatible import classify_status, text_of
+from workflow_engine_providers.ollama_facts import LOOKED_UP_FACTS, looked_up_model_facts
+from workflow_engine_providers.openai_compatible import classify_status, text_of, with_report
 
 ADAPTER_NAME = "ollama_systemone"
 
@@ -66,6 +74,13 @@ ADAPTER_OWN_OPTIONS = (QUESTIONS_OPTION, TIMEOUT_OPTION, KEEP_ALIVE_OPTION)
 ``questions`` and ``keep_alive`` reach the server too, but only after the adapter has resolved them:
 the questions are required, and the keep-alive may come from the provider block as well as the node.
 """
+
+OPTIONS_FACT = "options"
+DURATION_TOTAL_FACT = "duration_total_s"
+BODY_FIELDS_NOT_OPTIONS = ("model", "state", QUESTIONS_OPTION)
+"""The fields of the request body that are the call itself and not an option of it. The state is the
+prompt and the questions are instructions to the model, which a record never carries. See ADR 021 §1
+and ADR 027 §1."""
 
 NOUL_TYPE = "noul"
 KEEP_LOADED_ON = (FinalizeReason.PAUSED,)
@@ -143,6 +158,11 @@ class OllamaResidencyError(WorkflowRuntimeError):
         "variant whose model file raises 'num_ctx' and 'num_batch' together, named as 'model'. The input of "
         "one call is bounded by the smaller of the two, so the 'context_length' the server reports overstates "
         "the bound when 'num_batch' is smaller; an input above it comes back as 'context_overflow'.",
+        "The report of a call carries the options that were sent - the fields of the request body beyond the "
+        "model, the state and the questions - and the time the call took as the adapter measured it: the "
+        "server's reply states no timings. After an answered call the adapter asks the server for its running "
+        "models and reports the digest, the quantization and the loaded context length of the model, from the "
+        "source 'lookup', kept per model for the life of the process. A lookup that fails never fails the call.",
     ],
     metadata=ProviderOperatorMetadata(
         description=(
@@ -188,6 +208,12 @@ class OllamaSystemOneProvider(BaseProvider):
     """An adapter over the System One endpoint that releases the models the run brought."""
 
     OWN_OPTIONS: ClassVar[tuple[str, ...]] = ADAPTER_OWN_OPTIONS
+
+    REPORTED_FACTS: ClassVar[tuple[FactDeclaration, ...]] = (
+        *LOOKED_UP_FACTS,
+        reserved_fact(FactGroup.REQUEST, OPTIONS_FACT).declared(FactSource.ADAPTER),
+        reserved_fact(FactGroup.METRICS, DURATION_TOTAL_FACT).declared(FactSource.ADAPTER),
+    )
 
     def __init__(self, settings: ProviderSettings) -> None:
         super().__init__(settings)
@@ -346,7 +372,11 @@ class OllamaSystemOneProvider(BaseProvider):
         return ProviderUsage(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
 
     def complete(self, call: ProviderCall) -> ProviderReply:
-        """Ask the questions about the prompt, returning the answers or a classified failure."""
+        """Ask the questions about the prompt, returning the answers or a classified failure.
+
+        Every reply of a call that was sent carries what was sent and the time it took; an answered
+        one adds the facts of the model, looked up after the call. See ADR 027 §1 and §4.
+        """
         model = call.model
         questions = call.options.get(QUESTIONS_OPTION)
         if not isinstance(questions, dict) or not questions:
@@ -358,14 +388,32 @@ class OllamaSystemOneProvider(BaseProvider):
             )
         timeout = self._timeout(call.options)
         self._note_ownership(model, timeout)
-        exchange = self._exchange(self.endpoint, self._request_body(call, questions), timeout)
+        body = self._request_body(call, questions)
+        started = time.perf_counter()
+        exchange = self._exchange(self.endpoint, body, timeout)
+        duration = time.perf_counter() - started
+        sent = CallReport(
+            request={
+                OPTIONS_FACT: ReportedFact(
+                    {key: value for key, value in body.items() if key not in BODY_FIELDS_NOT_OPTIONS},
+                    FactSource.ADAPTER,
+                )
+            },
+            metrics={DURATION_TOTAL_FACT: ReportedFact(round(duration, 6), FactSource.ADAPTER)},
+        )
         if exchange.error_class is not None:
             return ProviderReply.failure(
                 exchange.error_class,
                 f"The endpoint {self.endpoint} failed the call: {exchange.explanation}",
                 model=model,
+                report=sent,
             )
-        return self._reply_from(exchange.payload, model)
+        reply = with_report(self._reply_from(exchange.payload, model), sent)
+        if reply.failed:
+            return reply
+        # The list of running models is the nearest the server comes to the model that answered.
+        facts = looked_up_model_facts(self.api_base_url, reply.model or model, self.settings.credential(), timeout)
+        return with_report(reply, facts)
 
     def _release(self, model: str, timeout: float) -> str:
         """Ask the server to release one model, returning an explanation where it did not happen."""

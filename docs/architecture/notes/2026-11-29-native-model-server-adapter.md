@@ -6,7 +6,8 @@
   does not carry.
 - **Status:** `open`
 - **Affected:** ADR 014 (the provider contract, `context_overflow`), ADR 024 (the answer constraint),
-  `openai_compatible`, `lmstudio`
+  ADR 027 (its `ollama` adapter is a subclass of `openai_compatible` that looks the facts of a model
+  up on the native interface and decides none of the questions here), `openai_compatible`, `lmstudio`
 
 ## The observation
 

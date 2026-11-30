@@ -352,6 +352,7 @@ class TestTheFactsOfACallReachTheNextNode:
             "constraint_requested": "schema",
             "constraint_applied": "schema",
             "usage": {"prompt_tokens": None, "completion_tokens": None},
+            "report": {"model": {}, "request": {}, "metrics": {}},
         }
 
     def test_the_node_behind_a_failure_transition_reads_the_model_requested(

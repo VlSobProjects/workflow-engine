@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
@@ -28,12 +29,18 @@ from workflow_engine.exceptions import WorkflowConfigurationError
 from workflow_engine.providers.base_provider import (
     AppliedConstraint,
     BaseProvider,
+    CallReport,
     ConstraintLevel,
+    FactDeclaration,
+    FactGroup,
+    FactSource,
     ProviderCall,
     ProviderErrorClass,
     ProviderReply,
     ProviderSettings,
     ProviderUsage,
+    ReportedFact,
+    reserved_fact,
 )
 from workflow_engine.registry.provider_registry import (
     ProviderOperatorMetadata,
@@ -56,6 +63,14 @@ ADAPTER_OWN_OPTIONS = (TIMEOUT_OPTION, SYSTEM_OPTION, BODY_FIELDS_OPTION)
 RESPONSE_FORMAT_KEY = "response_format"
 """The protocol's structured-output field. Set in a node's options, it is the author's own and wins."""
 SCHEMA_NAME = "answer"
+
+OPTIONS_FACT = "options"
+DURATION_TOTAL_FACT = "duration_total_s"
+SYSTEM_FINGERPRINT_FACT = "system_fingerprint"
+SERVICE_TIER_FACT = "service_tier"
+BODY_FIELDS_NOT_OPTIONS = ("model", "messages")
+"""The fields of the request body that are the call itself and not an option of it. The messages
+are the prompt, which a record never carries. See ADR 021 §1 and ADR 027 §1."""
 """The name the protocol requires beside a JSON schema. It carries no meaning for the model."""
 
 _CONTEXT_OVERFLOW_MARKERS = (
@@ -104,6 +119,17 @@ def _plain(value: object) -> object:
 def text_of(payload: object, limit: int = ERROR_BODY_LIMIT) -> str:
     text = payload if isinstance(payload, str) else str(payload)
     return text if len(text) <= limit else text[:limit] + "..."
+
+
+def with_report(reply: ProviderReply, report: CallReport | None) -> ProviderReply:
+    """A reply with more facts added to its report, or the reply itself where there are none to add.
+
+    Public inside this package: an adapter that looks facts up adds them to the reply its call
+    returned, whatever that reply already reports.
+    """
+    if report is None:
+        return reply
+    return dataclasses.replace(reply, report=reply.report.merged(report) if reply.report is not None else report)
 
 
 def classify_status(status: int, body: str) -> ProviderErrorClass:
@@ -166,6 +192,11 @@ def _names_an_overflow(body: str) -> bool:
         "A server that refuses the structured output fails the call as 'invalid_request', and the "
         "message names the level that was sent. Such a server is answered by a subclass of this "
         "adapter overriding 'translate_constraint', never by a change to the definition.",
+        "The report of a call carries the options that were sent - the fields of the request body beyond "
+        "the model and the messages, without the structured output the adapter derived, which "
+        "'constraint_applied' already names - and the time the call took as the adapter measured it, for a "
+        "failed call as for an answered one. An answered call adds what the protocol's reply states. "
+        "Nothing is looked up: the protocol has nothing to ask.",
     ],
     metadata=ProviderOperatorMetadata(
         description=(
@@ -211,6 +242,23 @@ class OpenAICompatibleProvider(BaseProvider):
     """
 
     CONSTRAINT_LEVELS: ClassVar[frozenset[ConstraintLevel]] = frozenset({ConstraintLevel.SCHEMA, ConstraintLevel.JSON})
+
+    REPORTED_FACTS: ClassVar[tuple[FactDeclaration, ...]] = (
+        FactDeclaration(
+            FactGroup.MODEL,
+            SYSTEM_FINGERPRINT_FACT,
+            "The fingerprint of the backend configuration that served the call, as the protocol's reply states it.",
+            FactSource.REPLY,
+        ),
+        reserved_fact(FactGroup.REQUEST, OPTIONS_FACT).declared(FactSource.ADAPTER),
+        reserved_fact(FactGroup.METRICS, DURATION_TOTAL_FACT).declared(FactSource.ADAPTER),
+        FactDeclaration(
+            FactGroup.METRICS,
+            SERVICE_TIER_FACT,
+            "The service tier that served the call, as the protocol's reply states it.",
+            FactSource.REPLY,
+        ),
+    )
 
     OWN_OPTIONS: ClassVar[tuple[str, ...]] = ADAPTER_OWN_OPTIONS
     """The options this adapter consumes rather than sends on. A subclass that understands more of
@@ -284,12 +332,48 @@ class OpenAICompatibleProvider(BaseProvider):
             return {RESPONSE_FORMAT_KEY: {"type": "json_object"}}, AppliedConstraint.JSON
         return None, AppliedConstraint.NONE
 
-    def _request(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> urllib.request.Request:
+    def _body(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> dict[str, Any]:
+        """The request body: the call, the block's fields, the node's options, then the constraint."""
         body: dict[str, Any] = {"model": call.model, "messages": self._messages(call)}
         body.update({key: value for key, value in self.body_fields.items() if key not in body})
         body.update({key: value for key, value in call.options.items() if key not in self.OWN_OPTIONS})
         if constraint_fields:
             body.update(constraint_fields)
+        return body
+
+    def _sent_options(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> dict[str, object]:
+        """The options of the call as they were sent, after the merging this adapter does. See ADR 027 §1.
+
+        Read off the body itself, so what is reported cannot drift from what was sent. Left out are
+        the model and the messages, which are the call and not its options, and the structured output
+        the adapter derived from the constraint: its level is reported as applied and its schema is
+        an artifact of the call. A structured output the author set is an option and stays.
+        """
+        derived = set(constraint_fields or ())
+        return {
+            key: _plain(value)
+            for key, value in self._body(call, constraint_fields).items()
+            if key not in BODY_FIELDS_NOT_OPTIONS and key not in derived
+        }
+
+    def reply_facts(self, payload: Mapping[str, object]) -> CallReport:
+        """What the server states about the call in its reply. See ADR 027 §1.
+
+        The override point for a server whose reply carries more than the protocol's: a subclass adds
+        the facts it declares and nothing is inferred here from what is absent.
+        """
+        model: dict[str, ReportedFact] = {}
+        metrics: dict[str, ReportedFact] = {}
+        fingerprint = payload.get(SYSTEM_FINGERPRINT_FACT)
+        if isinstance(fingerprint, str) and fingerprint:
+            model[SYSTEM_FINGERPRINT_FACT] = ReportedFact(fingerprint, FactSource.REPLY)
+        tier = payload.get(SERVICE_TIER_FACT)
+        if isinstance(tier, str) and tier:
+            metrics[SERVICE_TIER_FACT] = ReportedFact(tier, FactSource.REPLY)
+        return CallReport(model=model, metrics=metrics)
+
+    def _request(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> urllib.request.Request:
+        body = self._body(call, constraint_fields)
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         credential = self.settings.credential()
         if credential is not None:
@@ -335,6 +419,7 @@ class OpenAICompatibleProvider(BaseProvider):
             content,
             model=reported if isinstance(reported, str) and reported else model,
             usage=self._usage_from(payload.get("usage")),
+            report=self.reply_facts(payload),
         )
 
     def _usage_from(self, usage: object) -> ProviderUsage | None:
@@ -354,16 +439,27 @@ class OpenAICompatibleProvider(BaseProvider):
         class, so a server that is down, a credential that is refused and a prompt that does not fit
         are all values here - each one a different branch of the graph, none of them a crash.
 
+        Every reply carries the report of the call: the options that were sent and the time the call
+        took, measured here around the request, and for an answer what the reply itself states. See
+        ADR 027 §1 and §4.
+
         Every reply carries the constraint that was applied, and a failure of a call that asked for
         a structured output names the level beside the server's words: a refused constraint stays
         the ``invalid_request`` it is (ADR 024 §4), and the message is how the operator tells it apart.
         """
         constraint_fields, applied = self.translate_constraint(call)
+        started = time.perf_counter()
         reply = self._chat(call, constraint_fields)
+        duration = time.perf_counter() - started
         message = reply.message
         if reply.failed and applied is not AppliedConstraint.NONE:
             message = f"{message} The request asked for structured output at level '{applied.value}'."
-        return dataclasses.replace(reply, message=message, constraint_applied=applied)
+        sent = CallReport(
+            request={OPTIONS_FACT: ReportedFact(self._sent_options(call, constraint_fields), FactSource.ADAPTER)},
+            metrics={DURATION_TOTAL_FACT: ReportedFact(round(duration, 6), FactSource.ADAPTER)},
+        )
+        report = sent.merged(reply.report) if reply.report is not None else sent
+        return dataclasses.replace(reply, message=message, constraint_applied=applied, report=report)
 
     def _chat(self, call: ProviderCall, constraint_fields: Mapping[str, Any] | None) -> ProviderReply:
         """The chat completion itself: one request, and its reply or its classified failure."""

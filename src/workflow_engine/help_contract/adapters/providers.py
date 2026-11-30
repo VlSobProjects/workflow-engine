@@ -3,8 +3,9 @@ from workflow_engine.help_contract.models import (
     ComponentSource,
     HelpParameter,
     ProviderComponent,
+    ReportedFactHelp,
 )
-from workflow_engine.providers.base_provider import BaseProvider
+from workflow_engine.providers.base_provider import BaseProvider, is_reserved_fact
 from workflow_engine.registry.provider_registry import (
     ProviderOperatorMetadata,
     get_metadata_for_provider,
@@ -41,4 +42,15 @@ def adapt_provider(provider: type[BaseProvider], source: ComponentSource) -> Pro
         notes=tuple(notes) if notes else None,
         configuration_keys=tuple(metadata.configuration_keys),
         constraint_levels=tuple(sorted(level.value for level in provider.CONSTRAINT_LEVELS)),
+        reported_facts=tuple(
+            ReportedFactHelp(
+                group=fact.group.value,
+                name=fact.name,
+                description=fact.description,
+                unit=fact.unit,
+                source=fact.source.value if fact.source is not None else None,
+                reserved=is_reserved_fact(fact.group, fact.name),
+            )
+            for fact in provider.REPORTED_FACTS
+        ),
     )
