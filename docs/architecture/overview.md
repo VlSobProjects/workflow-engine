@@ -243,7 +243,8 @@ sent.
 The core ships one adapter, `fake` — the null implementation of the contract, scripted replies and no
 network. The real adapters live in `src/workflow_engine_providers/`, an add-on package beside the
 engine loaded through `external_modules` like any plugin: `openai_compatible`, which speaks that
-protocol and nothing else, `lmstudio`, which subclasses it and adds model residency, and
+protocol and nothing else, `lmstudio`, which subclasses it and adds model residency, `ollama`, which
+subclasses it and adds the lookup of the build of the model that answered, and
 `ollama_systemone`, a sibling over Ollama's decision endpoint: the prompt is the state, the typed
 questions travel in the call options, and the reply text is a JSON object of question name to
 probability or answer object, which the `llm` node binds like any `json` reply — the contract is
@@ -283,7 +284,11 @@ the adapter's: it declares them on its class (`REPORTED_FACTS`), the help of the
 the declaration, and the engine records what is reported and filters nothing; the core reserves a
 short list of names with one meaning and one unit, and registration refuses an adapter that declares
 a reserved name in another unit. The model group of a failed call is withheld, as `model_answered`
-is. Records are never
+is. A fact a server tells only in a request beside the call is looked up by the adapter after an
+answered call and cached per model for the life of the process — `lmstudio` from its model listing,
+dropping the cache at a load it performs itself, `ollama` and `ollama_systemone` from the list of
+running models through one shared lookup (`ollama_facts.py`) — and a lookup that fails leaves its
+facts absent and the call as it was. Records are never
 read back during a run, so a node of the same run reaches the facts of a call only through the bus:
 where the `llm` node names a parameter in `save_call_as`, the action writes the same facts there as a
 dictionary of fixed keys, an unknown fact as null and the three groups of the report always present,

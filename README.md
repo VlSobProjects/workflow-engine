@@ -341,8 +341,8 @@ found at load and not at the first model call. A node naming a provider the inst
 configure, and a block naming an adapter no loaded module registered, are configuration errors too:
 wrong before the run, not during it, and therefore not routable.
 
-Four adapters exist. `fake` ships in the core: it answers scripted replies without leaving the
-process, which is what the test suite and the shipped examples run on. The other three are in
+Five adapters exist. `fake` ships in the core: it answers scripted replies without leaving the
+process, which is what the test suite and the shipped examples run on. The other four are in
 `workflow_engine_providers`, an add-on package beside the engine that is loaded the way any plugin
 is loaded, by naming it in `external_modules` — `openai_compatible` speaks the OpenAI-compatible
 chat protocol and reaches a local server and a hosted vendor alike, and `lmstudio` speaks the same
@@ -358,7 +358,13 @@ same way, by a subclass that overrides that one translation.
 request body. One it acts on is `body_fields`: in the provider block's `options`, a mapping of
 fields sent in the body of every call, so a server's switch such as `{"reasoning_effort": "none"}`
 is set once in the configuration and never in a definition; a node's own option of the same key
-wins. `lmstudio` inherits it.
+wins. `lmstudio` and `ollama` inherit it.
+
+`ollama` speaks the same protocol to an Ollama server and adds one thing the protocol does not
+carry: after an answered call it reads the server's list of running models and reports which build
+answered — the digest, the quantization and the context the model is loaded with. A name is not an
+identifier there: a tag pulled again points the same name at another model, and the digest is what
+tells the two apart in a record. It manages nothing on the server.
 
 `ollama_systemone` asks a decision model on an Ollama server typed questions about
 the prompt — yes or no, one of several options, a level on a scale — and returns their probabilities:
@@ -444,11 +450,28 @@ form under `reported_facts`. A few names mean the same on every adapter that use
 help marks them as reserved: `digest`, `quantization`, `context_length` and `context_length_max` of
 the model, `options` of the request, and the metrics `duration_total_s`, `duration_load_s`,
 `duration_prompt_s`, `duration_generation_s` and `time_to_first_token_s`, all in seconds. Every
-other name is the adapter's own. `openai_compatible` reports the options it sent — the fields of the
-request body beyond the model and the messages, without the structured output it derived — the time
-the call took, and the `system_fingerprint` and `service_tier` a reply states; `lmstudio` reports
-the same; `ollama_systemone` reports nothing; `fake` reports what its script gives it, under
-`report` in a scripted entry or as a call option, in the form above.
+other name is the adapter's own.
+
+| Adapter | `model` | `request` | `metrics` |
+| --- | --- | --- | --- |
+| `openai_compatible` | `system_fingerprint` (`reply`) | `options` (`adapter`) | `duration_total_s` (`adapter`), `service_tier` (`reply`) |
+| `lmstudio` | the same, and `quantization`, `context_length`, `context_length_max` (`lookup`) | the same | the same |
+| `ollama` | the same, and `digest`, `quantization`, `context_length` (`lookup`) | the same | the same |
+| `ollama_systemone` | `digest`, `quantization`, `context_length` (`lookup`) | `options` (`adapter`) | `duration_total_s` (`adapter`) |
+| `fake` | what its script gives it | what its script gives it | what its script gives it |
+
+The options reported are the fields of the request body beyond the call itself — not the model, not
+the prompt, a system message or the questions of a decision call, and not the structured output the
+adapter derived from the constraint. The time is measured by the adapter around the request: none of
+the three servers states a timing in the reply of these endpoints. `fake` takes a `report` in a
+scripted entry or as a call option, in the form above.
+
+A looked-up fact is asked of the server after the call and kept per model for the life of the
+process, so a resumed session asks again, and `lmstudio` asks again after a load it performed
+itself. A lookup that fails never fails the call: its facts are absent. Between the call and the
+lookup the model may have been replaced, and the source says so: only a fact from `reply` is tied to
+the call it is reported for. LM Studio has no digest, and its loaded context is reported only while
+the server holds one instance of the model.
 
 ```
 workflow-engine show-records --session-id <SESSION_ID> --node DESCRIBE

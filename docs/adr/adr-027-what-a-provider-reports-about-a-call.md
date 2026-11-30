@@ -31,7 +31,8 @@ What the servers report, read from their documentation in session `2026-11-30-ar
 
 No server echoes the options it applied, except the native completion endpoint of llama.cpp. The body
 of the protocol-compatible chat endpoint of Ollama and of LM Studio is not documented beyond the
-request.
+request; one call against each, in session `2026-11-30-implementation-4`, showed neither to carry a
+timing, and the decision endpoint of Ollama to carry none either.
 
 So no fixed list of facts fits every connection, the same fact arrives in different units, and most
 facts of a model need a request beside the call.
@@ -115,12 +116,17 @@ The shipped adapters:
 
 - `openai_compatible` reports what the protocol's reply carries and what it sent, and looks nothing
   up.
-- `lmstudio` looks up the quantization and the context lengths. Its server has no digest.
+- `lmstudio` looks up the quantization and the context lengths. Its server has no digest, and the
+  loaded context is reported only while the server holds one instance of the model: with several,
+  the listing does not say which answered.
 - `ollama`, a new subclass of `openai_compatible` in the way `lmstudio` is one, calls through the
   protocol endpoint and looks up the digest, the quantization and the loaded context length from the
   native interface.
-- `ollama_systemone` reports the timings of its server's reply and looks up the same facts.
+- `ollama_systemone` reports what it sent and the time the call took as it measured it, and looks up
+  the same facts. Its server's reply states no timing.
 - `fake` reports the facts its script gives it.
+
+A lookup follows an answered call and none follows a failed one.
 
 ### 5. The report goes where the facts of a call go
 
@@ -176,7 +182,8 @@ Each narrower. Rejected: the reply contract and every adapter would change twice
   adapters, one new adapter, and a published list of reserved names to keep.
 - Closes off: facts inferred from a model's name; a fact with no declared source.
 - Leaves open: a digest for a server that has none; the race of §4 on a server that states nothing in
-  its reply.
+  its reply; the reserved metrics beside the total, which no shipped adapter reports because no
+  endpoint it calls states them — a native endpoint would.
 
 ## Related ADRs
 - Depends on: ADR 009 (the help surface of a provider), ADR 014 (the adapter contract and the audit
@@ -196,14 +203,35 @@ Each narrower. Rejected: the reply contract and every adapter would change twice
   fits no group exactly; it is with the metrics as a fact of how the call was served.
 - The options reported are read off the request body the adapter builds, so they cannot drift from
   what was sent.
-- The bodies of the protocol-compatible chat endpoints of Ollama and of LM Studio are undocumented;
-  what they carry is established by observation against a server and recorded here.
-- The lookup of `ollama` is made after the call, from the list of running models, which is the
-  nearest the native interface comes to the model that answered.
+- Observed in session `2026-11-30-implementation-4`, one call each. The protocol endpoint of an
+  Ollama server answers with `system_fingerprint` `fp_ollama` and token counts, no timing and no
+  `service_tier`. That of LM Studio answers with a `system_fingerprint` equal to the name of the
+  model and an empty `stats` object, no timing. The decision endpoint of Ollama answers with the
+  model, the answers and the token counts. So `duration_total_s` comes from the source `adapter` on
+  every shipped adapter, and the other reserved metrics are reported by none of them yet.
+- The lookup of `ollama` and of `ollama_systemone` is one piece of code and one cache,
+  `ollama_facts.py`, made after the call from the list of running models, which is the nearest the
+  native interface comes to the model that answered: it carries the digest of what is in memory,
+  where the catalogue of pulled models carries the digest of the tag as it stands now.
+- The lookup of `lmstudio` reads the model listing after the call and before a release the node
+  asked for. The time of a load the adapter performs is not part of `duration_total_s`, which is
+  measured around the chat request.
+- The options `ollama_systemone` reports leave out the state and the questions: the questions are
+  instructions to the model, which a record does not carry.
+- Freeze-gate evidence, walked through the command line in the same session: the reading of the
+  scenario `model-call-reading` with a report scripted on `fake` — a failed attempt recorded with no
+  model group, the answered one with all three, the same report read back by `show-parameter` from
+  the parameter of `save_call_as` — and one reading each through `ollama`, `ollama_systemone` and
+  `lmstudio` against a model server, whose records carried the looked-up facts from the source
+  `lookup`. `help-component --json` named the facts of every adapter before the runs.
 - The note `2026-11-29-native-model-server-adapter` stays open: the `ollama` adapter of §4 looks facts
   up and decides none of that note's questions.
 
 ## Change log
+- 2026-11-30: amended in session `2026-11-30-implementation-4` with what the servers were observed
+  to answer: `ollama_systemone` reports the time it measured, since its server's reply states no
+  timing (§4); the loaded context of `lmstudio` only while one instance is resident (§4); a lookup
+  only after an answered call (§4). Implementation notes rewritten to the delivered result.
 - 2026-11-30: amended in session `2026-11-30-implementation-3` with the owner's decisions and the
   details the build settled: the cache of a lookup is dropped by a load the adapter itself performs
   (§4); what the options of a request are (§1); a source stated per call (§2); a reserved name in

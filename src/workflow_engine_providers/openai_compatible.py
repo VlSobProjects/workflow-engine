@@ -121,6 +121,17 @@ def text_of(payload: object, limit: int = ERROR_BODY_LIMIT) -> str:
     return text if len(text) <= limit else text[:limit] + "..."
 
 
+def with_report(reply: ProviderReply, report: CallReport | None) -> ProviderReply:
+    """A reply with more facts added to its report, or the reply itself where there are none to add.
+
+    Public inside this package: an adapter that looks facts up adds them to the reply its call
+    returned, whatever that reply already reports.
+    """
+    if report is None:
+        return reply
+    return dataclasses.replace(reply, report=reply.report.merged(report) if reply.report is not None else report)
+
+
 def classify_status(status: int, body: str) -> ProviderErrorClass:
     """Map one HTTP status onto the fixed classes of ADR 014 §5.
 

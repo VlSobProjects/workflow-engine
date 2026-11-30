@@ -17,11 +17,6 @@ import pytest
 from tests.test_adr014_adapter_package import ScriptedServer, closed_port_url, completion, settings_for
 from tests.test_adr014_llm_action import _llm, _seat, _state
 from tests.test_adr014_llm_e2e import FACTS_FLOW, SUMMARIZE_FLOW, build_workspace, llm_records, parameters_of, run
-from tests.test_adr014_lmstudio_adapter import INSTALLED_MODEL, FakeLmStudio
-from tests.test_adr014_lmstudio_adapter import settings_for as lmstudio_settings_for
-from tests.test_adr014_ollama_systemone_adapter import MODEL as DECISION_MODEL
-from tests.test_adr014_ollama_systemone_adapter import NOUL, FakeOllama
-from tests.test_adr014_ollama_systemone_adapter import settings_for as ollama_settings_for
 from tests.test_adr021_record_writing import run_json_cli, session_id_of
 from workflow_engine.exceptions import WorkflowConfigurationError
 from workflow_engine.help_contract.builder import build_component_payload, find_help_component
@@ -47,9 +42,6 @@ from workflow_engine.providers.base_provider import (
 )
 from workflow_engine.providers.fake_provider import FakeProvider
 from workflow_engine.registry.provider_registry import register_provider
-from workflow_engine_providers import lmstudio, ollama_systemone
-from workflow_engine_providers.lmstudio import LmStudioProvider
-from workflow_engine_providers.ollama_systemone import OllamaSystemOneProvider
 from workflow_engine_providers.openai_compatible import OpenAICompatibleProvider
 
 FACTS = "call"
@@ -63,6 +55,18 @@ SCRIPTED_REPORT = {
     "metrics": {"duration_total_s": {"value": 1.25, "source": "reply"}},
 }
 REPORT_WITHOUT_MODEL = {**SCRIPTED_REPORT, "model": {}}
+SILENT_ADAPTER = "silent"
+
+
+def register_silent_adapter() -> None:
+    """An adapter written before ADR 027: it declares nothing and reports nothing."""
+
+    @register_provider(description="Answers and reports nothing.", provider_type=SILENT_ADAPTER)
+    class Silent(BaseProvider):
+        def complete(self, call: ProviderCall) -> ProviderReply:
+            return ProviderReply.answer("an answer", model=call.model)
+
+
 SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}
 
 
@@ -84,20 +88,6 @@ def _serve(server):
 @pytest.fixture
 def server() -> Iterator[ScriptedServer]:
     yield from _serve(ScriptedServer())
-
-
-@pytest.fixture
-def lms() -> Iterator[FakeLmStudio]:
-    lmstudio.reset_residency()
-    yield from _serve(FakeLmStudio())
-    lmstudio.reset_residency()
-
-
-@pytest.fixture
-def ollama() -> Iterator[FakeOllama]:
-    ollama_systemone.reset_residency()
-    yield from _serve(FakeOllama())
-    ollama_systemone.reset_residency()
 
 
 def fake(**options: object) -> FakeProvider:
@@ -263,8 +253,10 @@ class TestTheDeclarationOnTheHelpSurface:
         assert facts["metrics"][1]["reserved"] is False
         assert facts["metrics"][1]["unit"] is None
 
-    def test_an_adapter_that_reports_nothing_publishes_three_empty_groups(self) -> None:
-        payload = build_component_payload("providers", "ollama_systemone")
+    def test_an_adapter_that_reports_nothing_publishes_three_empty_groups(self, provider_seat_guard) -> None:
+        register_silent_adapter()
+
+        payload = build_component_payload("providers", SILENT_ADAPTER)
 
         assert cast(dict, payload["component"])["reported_facts"] == {"model": [], "request": [], "metrics": []}
 
@@ -277,7 +269,10 @@ class TestTheDeclarationOnTheHelpSurface:
         assert {fact["source"] for entries in facts.values() for fact in entries} == {None}
 
     def test_a_subclass_inherits_the_declaration_of_its_parent(self) -> None:
-        assert LmStudioProvider.REPORTED_FACTS == OpenAICompatibleProvider.REPORTED_FACTS
+        class Dialect(OpenAICompatibleProvider):
+            pass
+
+        assert Dialect.REPORTED_FACTS == OpenAICompatibleProvider.REPORTED_FACTS
 
     def test_the_text_form_names_each_fact_with_its_source_and_unit(self) -> None:
         text = TextComponentRenderer(find_help_component("providers", "openai_compatible")).render()
@@ -288,8 +283,10 @@ class TestTheDeclarationOnTheHelpSurface:
         )
         assert "- model.system_fingerprint (source: reply):" in text
 
-    def test_the_text_form_says_so_where_an_adapter_reports_nothing(self) -> None:
-        text = TextComponentRenderer(find_help_component("providers", "ollama_systemone")).render()
+    def test_the_text_form_says_so_where_an_adapter_reports_nothing(self, provider_seat_guard) -> None:
+        register_silent_adapter()
+
+        text = TextComponentRenderer(find_help_component("providers", SILENT_ADAPTER)).render()
 
         assert "Facts reported about a call: (none)" in text
 
@@ -589,24 +586,12 @@ class TestTheShippedAdaptersReportOnlyWhatTheyDeclare:
 
         assert undeclared_facts(adapter.REPORTED_FACTS, reply.report) == []
 
-    def test_lmstudio_reports_what_its_parent_reports(self, lms: FakeLmStudio) -> None:
-        adapter = LmStudioProvider(lmstudio_settings_for(lms))
+    def test_an_adapter_written_before_the_report_is_unaffected(self, tmp_path, provider_seat_guard) -> None:
+        register_silent_adapter()
+        _seat(adapter=SILENT_ADAPTER)
 
-        reply = adapter.complete(
-            ProviderCall(prompt="Summarize it.", model=INSTALLED_MODEL, options=MappingProxyType({"temperature": 0}))
-        )
+        output = _llm(save_call_as=FACTS).execute(_state(tmp_path), None)
 
-        assert not reply.failed, reply.message
-        assert reply.report is not None
-        assert reply.report.request["options"].value == {"temperature": 0}
-        assert undeclared_facts(adapter.REPORTED_FACTS, reply.report) == []
-
-    def test_ollama_systemone_reports_nothing_yet(self, ollama: FakeOllama) -> None:
-        adapter = OllamaSystemOneProvider(ollama_settings_for(ollama.base_url))
-
-        reply = adapter.complete(
-            ProviderCall(prompt="state", model=DECISION_MODEL, options=MappingProxyType({"questions": {"q": NOUL}}))
-        )
-
-        assert not reply.failed, reply.message
-        assert undeclared_facts(adapter.REPORTED_FACTS, reply.report) == []
+        assert output.error_code is None
+        assert "report" not in output.details
+        assert output.get_param(FACTS)["report"] == EMPTY_REPORT

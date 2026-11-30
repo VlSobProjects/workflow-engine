@@ -21,7 +21,7 @@
   the bench has kept the four things below for every item and repeat; the recount ends in the bench,
   with no engine command.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 016, ADR 017, ADR 018,
-  ADR 021, ADR 025, ADR 026, ADR 027 (Implementing)
+  ADR 021, ADR 025, ADR 026, ADR 027
 
 ## The consumer
 
@@ -153,9 +153,12 @@ change of the engine.
    The same member is to carry the digest, the quantization and the context length of the model
    that answered, looked up by the adapter and marked by their source (EX-50, 2026-11-27, the
    adapter looks up the facts of the model that answered): ADR 027, a report in three groups whose
-   facts each adapter declares. The member, the declaration in the help and the reports of `fake`
-   and `openai_compatible` are built (session `2026-11-30-implementation-3`) and listed in the table
-   above; the adapters that look facts up follow before the decision is accepted.
+   facts each adapter declares, built in sessions `2026-11-30-implementation-3` and
+   `2026-11-30-implementation-4` and listed in the table above. The reading of this scenario was
+   walked with a report scripted on `fake`, a failed attempt and an answered one, and once each
+   through `ollama`, `ollama_systemone` and `lmstudio` against a model server. No server states a
+   timing in its reply on these endpoints, so the only metric is the time the adapter measured; a
+   digest exists on an Ollama server only.
 4. **The values of every visit.** A visit tested alone needs what it read at its entry, and the state
    keeps only the last write of a parameter; deferred to an ADR (EX-39, 2026-11-19, the value written
    at every visit of a node). The bench takes the whole state at the entry of a visit and asks for
