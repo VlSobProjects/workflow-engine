@@ -249,6 +249,21 @@ class AskAction(BaseInteractiveAction):
             for index, item in enumerate(items or ()):
                 validate_template_text(self.ACTION_TYPE, f"{key}[{index}]", item)
 
+    def effective_parameters(self) -> dict[str, object] | None:
+        return {
+            "instruction": self.instruction,
+            "title": self.title,
+            "description": self.description,
+            "goal": self.goal,
+            "context": self.context,
+            **self.lists,
+            "errors": dict(self.error_catalogue),
+            _ANSWER_KEY: [declaration.to_dict() for declaration in self.declarations],
+        }
+
+    def function_executors(self) -> dict[str, RegisteredFunctionExecutor[ActionNodeOutput]]:
+        return {} if self.registered_function is None else {"": self.registered_function}
+
     def _process_answer(self, state: StateReadOnlyView, output: ActionNodeOutput) -> ActionNodeOutput:
         """Run the configured function on the accepted answer and return its result. See ADR 015 §4."""
         if self.registered_function is None:

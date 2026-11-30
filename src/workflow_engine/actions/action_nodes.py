@@ -170,6 +170,12 @@ class FunctionsAction(BaseAutomaticAction):
             k: FunctionAction(v) for k, v in f_config_dict.items() if isinstance(v, dict) and isinstance(k, str)
         }
 
+    def effective_parameters(self) -> dict[str, object] | None:
+        return {"save_to_list": self.save_to_list, "functions": {key: {} for key in self.functions}}
+
+    def function_executors(self) -> dict[str, RegisteredFunctionExecutor[ActionNodeOutput]]:
+        return {f"functions.{key}": action.registered_function for key, action in self.functions.items()}
+
     def _execute(self, state: StateReadOnlyView, prev_output: ActionNodeOutput | None) -> ActionNodeOutput:
         result: dict[str, str] = {}
         for param_name, function_action in self.functions.items():
@@ -225,6 +231,12 @@ class StopAction(BaseAutomaticAction):
     def __init__(self, data: dict[str, object]):
         self.registered_function = self.get_registered_action_function(data) if FUNCTION_NAME_KEY in data else None
 
+    def effective_parameters(self) -> dict[str, object] | None:
+        return {}
+
+    def function_executors(self) -> dict[str, RegisteredFunctionExecutor[ActionNodeOutput]]:
+        return {} if self.registered_function is None else {"": self.registered_function}
+
     def _execute(self, state: StateReadOnlyView, prev_output: ActionNodeOutput | None) -> ActionNodeOutput:
         if self.registered_function is not None:
             return run_action_function(self.registered_function, state, prev_output)
@@ -279,3 +291,6 @@ class StopOnError(StopAction):
     def __init__(self, data: dict[str, object]):
         super().__init__(data)
         self.error_code = parameter_from_dict(data, "error_code", str)
+
+    def effective_parameters(self) -> dict[str, object] | None:
+        return {"error_code": self.error_code}

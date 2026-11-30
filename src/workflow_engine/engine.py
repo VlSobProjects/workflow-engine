@@ -1,3 +1,4 @@
+import copy
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -42,6 +43,11 @@ from workflow_engine.output import ActionNodeOutput, ParamWrite
 from workflow_engine.providers.base_provider import FinalizeReason
 from workflow_engine.providers.provider_seat import finalize_providers
 from workflow_engine.registry.function_registry import FUNCTION_NAME_KEY
+from workflow_engine.resolved_definition import (
+    FORM_VERSION,
+    DefinitionNotResolvedError,
+    build_resolved_definition,
+)
 from workflow_engine.storage.storage import Storage
 from workflow_engine.tools import dict_to_text_lv3
 from workflow_engine.transition.base import EndTarget, FailTarget, NodeTarget, Transition
@@ -610,6 +616,25 @@ def _build_workflow_nodes(
     return MappingProxyType(nodes), None
 
 
+def _resolve_definition_file(workflow_path: Path) -> dict[str, object]:
+    """The resolved definition of a definition file, with no session. See ADR 025 §3.
+
+    The file is read as written and built on a copy, because a build writes into the configuration
+    it is handed. A definition that does not build has no resolved definition: the error carries
+    what a run of it would have reported.
+    """
+    written = WorkflowSource.upload_workflow_from_file(workflow_path)
+    built: dict[str, WorkflowNode] = {}
+    errors = _load_workflow_nodes(built, copy.deepcopy(written))
+    if not errors and written.start_node_id not in built:
+        errors = {f"Start node id: {written.start_node_id}": "not found in workflow"}
+    if not errors:
+        errors = _workflow_nodes_errors(MappingProxyType(built))
+    if errors:
+        raise DefinitionNotResolvedError(errors)
+    return build_resolved_definition(written, built, workflow_path.expanduser().resolve(strict=False).parent)
+
+
 def _build_runtime(
     session: WorkflowSession, storage: Storage, state: StateModel, workflow: WorkflowModel
 ) -> SessionRuntime:
@@ -755,7 +780,17 @@ class WorkflowEngine:
                 f"Current session ID: {self.runtime.state.session_id}"
             )
         workflow = WorkflowSource.upload_workflow_from_file(workflow_path)
-        session = self.session_factory.new_session(workflow, self.storage_factory.storage_config())
+        try:
+            definition_hash = str(_resolve_definition_file(workflow_path)["hash"])
+        except DefinitionNotResolvedError:
+            # The session is still created: its first run reports the configuration errors.
+            definition_hash = None
+        session = self.session_factory.new_session(
+            workflow,
+            self.storage_factory.storage_config(),
+            definition_hash=definition_hash,
+            definition_form_version=FORM_VERSION if definition_hash is not None else None,
+        )
         with self._session_lock(session.session_id):
             storage = self.storage_factory.build_storage(session.storage)
             state = session.create_state(workflow, workflow_dir=workflow_path.expanduser().resolve(strict=False).parent)
@@ -807,6 +842,7 @@ class WorkflowEngine:
                 self._require_bound_inputs(runtime, session_id)
                 bound = self._accept_answer(runtime, answer) if answer is not None else None
 
+                self._journal_changed_resolution(runtime)
                 runtime.state.record_session_event(_run_entry_event(runtime.state))
                 if answer is not None and bound is not None:
                     runtime.state.record_session_event(_answered_event(runtime.state, answer, bound))
@@ -912,6 +948,68 @@ class WorkflowEngine:
         """
         runtime = self._acquire(session_id)
         return runtime.storage.load_workflow(session_id)
+
+    def resolve_definition_file(self, workflow_path: Path) -> dict[str, object]:
+        """The resolved definition of a definition file under the loaded components, with no session."""
+        return _resolve_definition_file(workflow_path)
+
+    @staticmethod
+    def _resolved(runtime: SessionRuntime) -> dict[str, object]:
+        """The resolved definition of a loaded session, from the definition its storage keeps.
+
+        The definition is read afresh for the same reason ``get_definition`` reads it: the cached
+        runtime holds a configuration its build has written into.
+        """
+        if runtime.setup_error is not None:
+            raise DefinitionNotResolvedError(
+                runtime.setup_error.errors or {runtime.setup_error.title: runtime.setup_error.description}
+            )
+        written = runtime.storage.load_workflow(runtime.state.session_id)
+        return build_resolved_definition(written, runtime.nodes, runtime.state.workflow_dir)
+
+    def resolve_definition(self, session_id: str) -> dict[str, object]:
+        """The resolved definition of the process a session runs, the same on every backend. See ADR 025 §3."""
+        return self._resolved(self._acquire(session_id))
+
+    def get_definition_identity(self, session_id: str) -> dict[str, object]:
+        """The hash of the process as this call resolves it, beside the one the session started under.
+
+        A hash is None where there is none: a definition that does not build, and for the start a
+        session created before the record kept one. See ADR 025 §4.
+        """
+        runtime = self._acquire(session_id)
+        try:
+            current = str(self._resolved(runtime)["hash"])
+        except DefinitionNotResolvedError:
+            current = None
+        return {
+            "form_version": FORM_VERSION,
+            "hash": current,
+            "hash_at_start": runtime.session.definition_hash,
+            "form_version_at_start": runtime.session.definition_form_version,
+        }
+
+    def _journal_changed_resolution(self, runtime: SessionRuntime) -> None:
+        """Journal that this call resolves another process than the session started under. See ADR 025 §4.
+
+        The run continues: a session paused at a question outlives an upgrade of the engine. Hashes
+        taken over two versions of the form are not compared, since they differ by construction.
+        """
+        identity = self.get_definition_identity(runtime.state.session_id)
+        comparable = identity["form_version_at_start"] == identity["form_version"]
+        if not comparable or identity["hash"] is None or identity["hash_at_start"] is None:
+            return
+        if identity["hash"] != identity["hash_at_start"]:
+            runtime.state.record_session_event(
+                SessionEvent.engine_event(
+                    SessionEventCode.DEFINITION_RESOLUTION_CHANGED,
+                    {
+                        "hash": identity["hash"],
+                        "hash_at_start": identity["hash_at_start"],
+                        "form_version": identity["form_version"],
+                    },
+                )
+            )
 
     def get_session_dir(self, session_id: str) -> Path:
         """The directory the session owns, where an account of the session itself is written."""

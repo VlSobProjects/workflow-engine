@@ -56,6 +56,24 @@ class BaseAction(ABC):
     def validate_action(self) -> None:
         return
 
+    def effective_parameters(self) -> dict[str, object] | None:
+        """The parameters the action holds after its constructor applied the defaults. See ADR 025 §2.
+
+        None says the action does not state them, and the resolved definition then reports the
+        parameters as written and marks them so. The functions the action runs are not part of the
+        answer: the engine adds them from ``function_executors``.
+        """
+        return None
+
+    def function_executors(self) -> dict[str, RegisteredFunctionExecutor[ActionNodeOutput]]:
+        """The registered functions the action runs, by the place of each in its parameters.
+
+        The key is the dotted path of the configuration that selects the function, empty for the
+        ``function_name`` of the action itself. The resolved definition reads the effective arguments,
+        the files and the component of each function from here.
+        """
+        return {}
+
     @classmethod
     @abstractmethod
     def execution_mode(cls) -> ExecutionMode:
@@ -178,6 +196,12 @@ class ActionWithFunction(BaseAutomaticAction):
 
     def __init__(self, data: dict[str, object]):
         self.registered_function = self.get_registered_action_function(data)
+
+    def effective_parameters(self) -> dict[str, object] | None:
+        return {}
+
+    def function_executors(self) -> dict[str, RegisteredFunctionExecutor[ActionNodeOutput]]:
+        return {"": self.registered_function}
 
     def _execute(self, state: StateReadOnlyView, prev_output: ActionNodeOutput | None) -> ActionNodeOutput:
         """Execute the registered function with the current state and previous output."""

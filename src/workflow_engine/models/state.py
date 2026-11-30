@@ -56,6 +56,7 @@ class SessionEventCode(Enum):
     INTERACTIVE_ANSWERED = "interactive_answered"
     WORKFLOW_RESUMED = "workflow_resumed"
     WORKFLOW_SETUP_FAILED = "workflow_setup_failed"
+    DEFINITION_RESOLUTION_CHANGED = "definition_resolution_changed"
     WORKFLOW_PAUSED_LIMIT = "workflow_paused_limit"
     WORKFLOW_PAUSED_INTERACTIVE = "workflow_paused_interactive"
     WORKFLOW_PAUSED_SAFETY_LIMIT = "workflow_paused_safety_limit"
@@ -77,6 +78,7 @@ OPERATOR_CODES = (
 
 ENGINE_CODES = (
     SessionEventCode.WORKFLOW_SETUP_FAILED,
+    SessionEventCode.DEFINITION_RESOLUTION_CHANGED,
     SessionEventCode.WORKFLOW_PAUSED_LIMIT,
     SessionEventCode.WORKFLOW_PAUSED_SAFETY_LIMIT,
     SessionEventCode.WORKFLOW_PAUSED_INTERACTIVE,

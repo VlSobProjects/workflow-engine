@@ -4,11 +4,11 @@ import inspect
 from typing import Annotated, Final, get_args, get_origin
 
 from workflow_engine.help_contract.models import HelpParameter
-from workflow_engine.registry.function_registry import RegisteredFunction, RegisteredValidator
-
-# Parameter names the engine fills in itself when calling a function or a validator.
-# They are not node configuration keys and are excluded from operator parameters.
-ENGINE_PROVIDED_PARAMS: Final[tuple[str, ...]] = ("state", "output", "action_output")
+from workflow_engine.registry.function_registry import (
+    ENGINE_PROVIDED_PARAMS,
+    RegisteredFunction,
+    RegisteredValidator,
+)
 
 _DOC_SECTION_HEADERS: Final[tuple[str, ...]] = ("args:", "returns:", "raises:", "yields:", "examples:")
 

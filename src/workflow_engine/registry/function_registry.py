@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from inspect import getmro
-from typing import Self, get_type_hints
+from typing import Annotated, Final, Self, get_args, get_origin, get_type_hints
 
 from workflow_engine.exceptions import FunctionConfigurationError, FunctionRuntimeError
 from workflow_engine.output import ActionNodeOutput
@@ -13,6 +13,21 @@ from workflow_engine.tools import parameter_from_dict, parameter_from_dict_optio
 
 FUNCTION_PARAMETERS_KEY = "function_parameters"
 FUNCTION_NAME_KEY = "function_name"
+
+# Argument names the engine fills in itself when it calls a function or a validator. They are not
+# node configuration keys, so neither the help of a component nor its effective parameters name them.
+ENGINE_PROVIDED_PARAMS: Final[tuple[str, ...]] = ("state", "output", "action_output")
+
+
+@dataclass(frozen=True, slots=True)
+class DefinitionFile:
+    """Marks, inside ``Annotated``, a function argument that names a file of the workflow definition.
+
+    A file an argument names is part of the process the definition describes: editing it changes what
+    runs under an unchanged definition file. The resolved definition lists every such file with the
+    hash of its content. See ADR 025 §1.
+    """
+
 
 type TFunc[T] = Callable[..., T]
 type TDecorator[T] = Callable[[TFunc[T]], TFunc[T]]
@@ -182,6 +197,35 @@ class RegisteredFunctionExecutor[T]:
             raise self._runtime_error(params, e) from e
         except Exception as e:
             raise self._runtime_error(params, e) from e
+
+    def effective_parameters(self) -> dict[str, object]:
+        """The arguments the function runs with: what the node passes, then the signature defaults.
+
+        An argument the engine provides is left out, as is a key the signature does not declare, which
+        the call drops as well. A reference stays as written; it is resolved at run time. See ADR 025 §2.
+        """
+        written = self.parameters or {}
+        effective: dict[str, object] = {}
+        for name, parameter in self.registered_function.signature.parameters.items():
+            if name in ENGINE_PROVIDED_PARAMS or parameter.kind in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            ):
+                continue
+            if name in written:
+                effective[name] = written[name]
+            elif parameter.default is not inspect.Parameter.empty:
+                effective[name] = parameter.default
+        return effective
+
+    def definition_file_parameters(self) -> list[str]:
+        """The arguments the function declares as naming a file of the definition. See ADR 025 §1."""
+        names: list[str] = []
+        for name in self.registered_function.signature.parameters:
+            hint = self.registered_function.hints.get(name)
+            if get_origin(hint) is Annotated and any(isinstance(item, DefinitionFile) for item in get_args(hint)[1:]):
+                names.append(name)
+        return names
 
     def _runtime_error(self, params: dict[str, object] | None, cause: Exception) -> FunctionRuntimeError:
         """The failure of one call, reported with the parameters the function declares.

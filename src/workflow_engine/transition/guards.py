@@ -16,6 +16,7 @@ from workflow_engine.models.state import GuardRecord, StateReadOnlyView
 from workflow_engine.output import ActionNodeOutput
 from workflow_engine.registry.function_registry import (
     FUNCTION_NAME_KEY,
+    FUNCTION_PARAMETERS_KEY,
     RegisteredFunctionExecutor,
     get_registered_function,
 )
@@ -46,6 +47,18 @@ class BaseGuard(ABC):
 
     def name(self) -> str:
         return f"not {self._name()}" if self.negated else self._name()
+
+    def describe(self) -> dict[str, object]:
+        """The guard as a form a program compares: its kind, its negation and its configuration.
+
+        The name of a guard is text for a reader and for an error code; the resolved definition needs
+        the parts. See ADR 025 §1.
+        """
+        return {"guard": self.data_keys()[0], "negated": self.negated, **self._configuration()}
+
+    def _configuration(self) -> dict[str, object]:
+        """What the guard was configured with, beside its kind and its negation."""
+        return {}
 
     def check(self, output: ActionNodeOutput, state: StateReadOnlyView, trace: list[GuardRecord] | None = None) -> bool:
         result = self._check(output, state, trace)
@@ -81,6 +94,9 @@ class ValueGuard(BaseGuard, ABC):
 
     def _name(self) -> str:
         return f"{self.data_keys()[0]}:{self.value}"
+
+    def _configuration(self) -> dict[str, object]:
+        return {"value": self.value}
 
     def converted_value(self, state: StateReadOnlyView) -> str:
         """Resolve the configured value and render it as the text this guard compares.
@@ -160,6 +176,12 @@ class FunctionGuard(BaseGuard):
     def _name(self) -> str:
         return self.function_name
 
+    def _configuration(self) -> dict[str, object]:
+        return {
+            FUNCTION_NAME_KEY: self.function_name,
+            FUNCTION_PARAMETERS_KEY: self.registered_validator.effective_parameters(),
+        }
+
     def _check(self, output: ActionNodeOutput, state: StateReadOnlyView, trace: list[GuardRecord] | None) -> bool:
         # The state is deliberately not handed to the function. A guard reads the state only through
         # the parameter references the engine resolves for it, so it cannot write to it. See ADR 002.
@@ -187,6 +209,9 @@ class ErrorCodeGuard(BaseGuard):
 
     def _name(self) -> str:
         return f"{ERRORS_KEY}:{','.join(self.error_codes)}"
+
+    def _configuration(self) -> dict[str, object]:
+        return {ERRORS_KEY: list(self.error_codes)}
 
     def _check(self, output: ActionNodeOutput, state: StateReadOnlyView, trace: list[GuardRecord] | None) -> bool:
         return output.error_code is not None and output.error_code in self.error_codes
@@ -244,6 +269,9 @@ class GroupGuard(BaseGuard, ABC):
 
     def _name(self) -> str:
         return self.data_keys()[0]
+
+    def _configuration(self) -> dict[str, object]:
+        return {"guards": [guard.describe() for guard in self.guards]}
 
 
 class AllOfGuard(GroupGuard):

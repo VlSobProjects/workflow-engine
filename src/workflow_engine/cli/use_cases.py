@@ -6,7 +6,12 @@ from workflow_engine.answers import load_answer, question_block
 from workflow_engine.bootstrap.bootstrap import Bootstrap
 from workflow_engine.bootstrap.config_loader import load_config_file
 from workflow_engine.cli.contract import CommandName, CommandResult, CommandStatus
-from workflow_engine.cli.presenters import render_journal_text, render_parameters_list_text, render_records_text
+from workflow_engine.cli.presenters import (
+    render_definition_text,
+    render_journal_text,
+    render_parameters_list_text,
+    render_records_text,
+)
 from workflow_engine.engine import WorkflowEngine
 from workflow_engine.exceptions import WorkflowEngineError
 from workflow_engine.help_contract.builder import (
@@ -25,6 +30,7 @@ from workflow_engine.inputs import parse_input_assignment
 from workflow_engine.models.state import SessionEventCode, StateModel, StateReadOnlyView
 from workflow_engine.report.document import REPORT_FILE_NAME, render_document
 from workflow_engine.report.model import VALUE_CUT, build_report_model
+from workflow_engine.resolved_definition import DefinitionNotResolvedError
 from workflow_engine.tools import render_value_as_text
 
 
@@ -124,6 +130,7 @@ def _run_result(
     )
     result.data["deliverables"] = engine.get_deliverables(session_id)
     result.data["inputs"] = engine.get_inputs(session_id)
+    result.data["definition"] = engine.get_definition_identity(session_id)
     return _with_export_destination(_with_pending_question(result, res, state_view), engine)
 
 
@@ -328,6 +335,36 @@ def show_records(command_name: CommandName, args: Namespace) -> CommandResult:
             command_name, state, session_id, {"records": records, "count": len(records), "total": page.total}
         )
     return _read_result(command_name, state, session_id, None, render_records_text(session_id, records, page.total))
+
+
+def show_definition(command_name: CommandName, args: Namespace) -> CommandResult:
+    """The resolved definition of a definition file, or of the process a session runs. See ADR 025 §3.
+
+    With a file the command starts no session and writes nothing. A definition that does not build
+    has no resolved definition: the answer is a command error carrying the configuration errors a
+    run would have reported.
+    """
+    engine = _get_engine(args)
+    session_id = getattr(args, "session_id", None)
+    try:
+        if session_id is not None:
+            definition = engine.resolve_definition(session_id)
+        else:
+            definition = engine.resolve_definition_file(Path(args.workflow_file))
+    except DefinitionNotResolvedError as error:
+        return CommandResult(
+            command=command_name,
+            command_status=CommandStatus.ERROR,
+            session_id=session_id,
+            message=str(error),
+            errors=error.errors,
+            data=None,
+        )
+    data = definition if args.json else None
+    message = None if args.json else render_definition_text(definition)
+    if session_id is not None:
+        return _read_result(command_name, engine.get_status(session_id=session_id), session_id, data, message)
+    return CommandResult(command=command_name, command_status=CommandStatus.COMPLETED, message=message, data=data)
 
 
 def report_session(command_name: CommandName, args: Namespace) -> CommandResult:

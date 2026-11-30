@@ -21,7 +21,7 @@
   the bench has kept the four things below for every item and repeat; the recount ends in the bench,
   with no engine command.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 007, ADR 011, ADR 012, ADR 014, ADR 016, ADR 017, ADR 018,
-  ADR 021, ADR 025 (Draft), ADR 026 (Draft), ADR 027 (Draft)
+  ADR 021, ADR 025, ADR 026 (Draft), ADR 027 (Draft)
 
 ## The consumer
 
@@ -100,6 +100,7 @@ the engine does not promise it.
 | `show-parameter --json` | a value in the codec envelope that `--input` and `set-input` of another session accept unchanged — the way one step is tested alone on what an earlier run kept | `README.md` (Reading a session) | ADR 018, ADR 012 | contract |
 | The `fake` adapter | scripted `replies` in the provider block, `reply` and `error` as call options, no network | `README.md`; `help-component --component-type providers --component-name fake` | ADR 014 | contract |
 | The definition file passed to `--workflow-file` | the bytes the bench keeps as its evidence of what ran, identified by the SHA-256 of their canonical JSON — UTF-8, keys sorted, no insignificant whitespace; the engine reads the file and never rewrites it | `README.md` | ADR 007 | contract |
+| `show-definition --json` and `data.definition` of a run | the resolved definition of the file the bench passes, read before a reading, and its `hash` kept beside every kept run; `hash` against `hash_at_start` in the result of `run` and `resume` | `README.md` (The process a definition resolves to); overview (Resolved definition) | ADR 025 | contract |
 | The session's copy of the definition | the file `workflow.json` in the session's storage directory; not read by the bench since EX-49 (2026-11-27, both ADR 002 and ADR 016 are relied on) | overview (Storage) | — | **implementation** |
 
 The session's copy of the definition is not a surface. `JsonStorage` keeps it because it is the only
@@ -109,7 +110,9 @@ parsing, so its hash differs from the hash of the bench's file and may change wi
 refactoring while the definition stays the same. The bench's evidence of what ran is the definition
 file it passed to `--workflow-file`, frozen by its own hash. That identity holds for the file and not
 for the process the engine builds from it: a default the engine adds after the pin moved changes the
-process under the same file, and the bench cannot see it.
+process under the same file. The identity of the process is the `hash` of the resolved definition
+(ADR 025): the bench keeps both, and a run whose file hash stayed while its process hash moved is a
+change of the engine.
 
 ## Expected paths
 
@@ -136,7 +139,9 @@ process under the same file, and the bench cannot see it.
    than a print: a resolved definition in a declared, versioned form, given by a command that starts
    no session and repeated in the result of `run --json` (EX-51, 2026-11-27, the engine reports the
    resolved definition of the process it runs). The owner decided to take it as a decision of its
-   own: Draft ADR 025, `show-definition` and the hash of the process in the result of a run.
+   own: ADR 025, `show-definition` and the hash of the process in the result of a run, built in
+   session `2026-11-30-implementation-1`. What stays open is the bench reading it: the reading of
+   this scenario walked with the command is the evidence the freeze of ADR 025 waits for.
 2. **Whether the surfaces above are checked.** This document describes them; nothing tests them as a
    set. A contract the engine publishes and tests, and a consumer asking for a change to it by a
    request letter, is the note `2026-11-21-published-contract-and-consumer-requests`.
