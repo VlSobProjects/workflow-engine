@@ -72,3 +72,8 @@ from which substitutions hold; the content of the data generation — real captu
 system under test under a real load rig, conditions induced for real, derived variants by
 excerpt-window selection. The map and the rationale are in the `load-test-triage` scenario and in
 the session note `2026-08-26-architecture-1`.
+
+Moved on 2026-11-30 (session `2026-11-30-architecture-3`): drift B is no longer the protocol of the
+phase 2 exit. The measurement of a workflow against a route and a verdict declared beforehand goes
+with the `load-test-triage` scenario to its consumer project; `llm-test-bench` measures a model
+through the engine, not a workflow.
