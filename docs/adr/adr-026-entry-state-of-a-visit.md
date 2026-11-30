@@ -1,10 +1,10 @@
 # ADR 026: The state at the entry of a visit
 
 ## Status
-Implementing
+Accepted
 
 ## Active branch
-`feature/adr_026-entry-state-of-a-visit`
+—
 
 ## Context
 
@@ -162,7 +162,7 @@ Free, and against the purpose: a run is not repeatable step by step.
 - Supersedes nothing: ADR 021 holds as written.
 
 ## Implementation notes
-- Implementation branch: `feature/adr_026-entry-state-of-a-visit`.
+- Implementation branch: `feature/adr_026-entry-state-of-a-visit`, merged into `development` on 2026-11-30.
 - `JsonStorage` keeps a directory `entry_states` beside the record stream with two append-only files:
   `values.jsonl`, one line per distinct value under its hash, and `manifests.jsonl`, one line per
   execution. A file per value was built first and dropped: a file named by a 64-character hash under
@@ -180,6 +180,8 @@ Free, and against the purpose: a run is not repeatable step by step.
   as the first visit had.
 
 ## Change log
+- 2026-11-30: Accepted on `development` at the merge, with the evidence of the Consumer section in the
+  implementation notes.
 - 2026-11-30: amended in session `2026-11-30-implementation-2` with what the implementation revealed;
   the decision is unchanged.
 - 2026-11-30: opened in session `2026-11-30-architecture-1` from the note
