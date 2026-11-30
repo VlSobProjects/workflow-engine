@@ -31,7 +31,7 @@
   names cannot do its work (not verified). The judged and refined variants end the same way at the
   nodes they share, and under the codes their sections list.
 - **ADRs exercised:** ADR 002, ADR 005, ADR 006, ADR 011, ADR 012, ADR 014, ADR 016, ADR 020,
-  ADR 021, ADR 023, ADR 024
+  ADR 021, ADR 023, ADR 024, ADR 028 (Draft)
 
 Fetches a list of public pages, has a model collect from each what serves the goal and give it a
 heading, writes one entry per page into a document whose title and opening the model writes last,

@@ -4,8 +4,8 @@
 - **Trigger:** session `2026-11-29-documentation-3`, landing the desk letter EX-46 (2026-11-23, a new
   consumer proposed: mailbox triage into a task database with code, a local model and a
   subscription-backed model in one run), questions 1 and 2.
-- **Status:** `open`
-- **Affected:** ADR 014 (the `llm` node, the provider adapter, the six error classes), ADR 021 (the
+- **Status:** `promoted → ADR 028` — the adapter; a node that holds an agent stays undecided, below
+- **Affected:** ADR 028, ADR 014 (the `llm` node, the provider adapter, the six error classes), ADR 021 (the
   record of a model call), ADR 024 (the answer constraint), ADR 013 (a pause), ADR 005 (component
   loading), `workflow_engine_providers`, the note `2026-11-30-engine-as-orchestration-layer`
 
