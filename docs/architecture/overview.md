@@ -244,7 +244,8 @@ The core ships one adapter, `fake` — the null implementation of the contract, 
 network. The real adapters live in `src/workflow_engine_providers/`, an add-on package beside the
 engine loaded through `external_modules` like any plugin: `openai_compatible`, which speaks that
 protocol and nothing else, `lmstudio`, which subclasses it and adds model residency, `ollama`, which
-subclasses it and adds the lookup of the build of the model that answered, and
+subclasses it and adds the lookup of the build of the model that answered, `claude_cli`, which
+starts a command-line agent headless for one turn with no tools (ADR 028, below), and
 `ollama_systemone`, a sibling over Ollama's decision endpoint: the prompt is the state, the typed
 questions travel in the call options, and the reply text is a JSON object of question name to
 probability or answer object, which the `llm` node binds like any `json` reply — the contract is
@@ -271,6 +272,22 @@ a branch that splits the data. Chunking is that graph pattern and never a hidden
 action. A text is bounded before the call in the graph too, by the core guard
 `is_text_length_at_most`, which counts characters and claims nothing about tokens: a server may
 truncate an overlong prompt and answer it without refusing. There is no retry policy: the `max_attempts` self-loop allowance is the whole of it.
+
+**A command-line agent as a provider (ADR 028).** `claude_cli` reaches a model that answers through
+the `claude` command under the login of the operator who installed it. The command is an agent by
+default, and a node holding it as it comes would hold a loop the engine does not see; the adapter
+therefore starts it with a fixed argument list — print mode, one JSON document, no built-in tool, no
+tool of a server, no server, the operator's customizations off, no saved session, nobody to answer a
+permission prompt — and no option of a node or a provider block becomes an argument of its own. The
+prompt goes to standard input, the command's system prompt is always replaced, and the process runs
+in an empty directory created for the call. A reply naming more than one turn is a failure. The
+adapter translates no constraint level: the command's schema validation asks the model again on a
+mismatch. A key in the environment is removed from the process unless the provider block names one.
+A failure is read from the document the command prints — the status it names classed by the rule of
+the HTTP adapters, a message naming a limit of the subscription as `rate_limited`, one naming the
+length of the prompt as `context_overflow`, anything unrecognized as `permanent` — and a command
+that is not found is a configuration error. It is tested on a scripted process named in the block's
+`command` option.
 
 **Audit.** The account of a call rides on the `details` of the action output into the record of the
 visit (see "Node records"): the provider, the model the adapter reported (the one requested where it

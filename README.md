@@ -341,8 +341,8 @@ found at load and not at the first model call. A node naming a provider the inst
 configure, and a block naming an adapter no loaded module registered, are configuration errors too:
 wrong before the run, not during it, and therefore not routable.
 
-Five adapters exist. `fake` ships in the core: it answers scripted replies without leaving the
-process, which is what the test suite and the shipped examples run on. The other four are in
+Six adapters exist. `fake` ships in the core: it answers scripted replies without leaving the
+process, which is what the test suite and the shipped examples run on. The other five are in
 `workflow_engine_providers`, an add-on package beside the engine that is loaded the way any plugin
 is loaded, by naming it in `external_modules` — `openai_compatible` speaks the OpenAI-compatible
 chat protocol and reaches a local server and a hosted vendor alike, and `lmstudio` speaks the same
@@ -374,6 +374,37 @@ question as a `float` and the answer to the other two as a `dict`. It releases t
 brought onto the server when the run ends, unless it paused, and never one the server already held.
 `src/workflow_engine_providers/example_config.json` carries a filled-in example
 of all of it, and `help-component --component-type providers` lists what the installation has.
+
+`claude_cli` reaches a model that has no endpoint the engine may call: one answered through the
+`claude` command, typically under a subscription. The block names the adapter and a model and nothing
+else — no `base_url`, no credential:
+
+```json
+"subscription": {"adapter": "claude_cli", "model": "sonnet", "options": {"timeout": 300}}
+```
+
+The command is an agent when it is started as it comes. The adapter starts it for one turn and takes
+the rest away, with a fixed argument list no option reaches: no tool, no server, the operator's
+instruction files, hooks and plugins off, no saved session, nobody to answer a permission prompt.
+The model receives the prompt on standard input and nothing else: the command's own system prompt is
+replaced — by the `system` option, else by one neutral sentence — and the command runs in an empty
+directory created for the call. A reply that took more than one turn fails the call. The options it
+reads are `system`, `effort` and `timeout`; every other option of a node is ignored, a temperature
+included. What to know before using it:
+
+- **It bills nothing it was not told to.** A key in `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`
+  would be used by the command in place of its login, so the adapter removes both from the
+  command's environment unless the block names one in `api_key_env`. The report of a call says which
+  answered, `command_login` or `api_key`, under `request.credential`.
+- **It applies no constraint.** The command's schema validation asks the model again on a mismatch,
+  which is several calls inside one node, so a `format: json` reply is read from the text and
+  `constraint_applied` is `none`.
+- **A limit of a subscription lasts hours.** It arrives as `rate_limited`, and the adapter retries
+  nothing. A transition that sends the class back to the node with `attempts` spends them at once;
+  one that leads to an `ask` node pauses the session until the operator resumes it. The wording of
+  an exhausted limit was not observed: a failure the adapter does not recognize is `permanent`.
+- **A command that is not found** is a configuration error at the first call. The block's `command`
+  option names another command line.
 
 An adapter that holds a resource is told when the run ends and decides for itself what to release.
 If releasing fails, the failure is reported under a `provider:<name>` key in the `errors` of the
@@ -458,12 +489,16 @@ other name is the adapter's own.
 | `lmstudio` | the same, and `quantization`, `context_length`, `context_length_max` (`lookup`) | the same | the same |
 | `ollama` | the same, and `digest`, `quantization`, `context_length` (`lookup`) | the same | the same |
 | `ollama_systemone` | `digest`, `quantization`, `context_length` (`lookup`) | `options` (`adapter`) | `duration_total_s` (`adapter`) |
+| `claude_cli` | `context_length_max` (`reply`) | `options`, `credential` (`adapter`), `command_version` (`lookup`) | `duration_total_s`, `time_to_first_token_s`, `duration_api_s`, `cost_usd`, `num_turns`, `stop_reason`, `service_tier`, `cache_creation_input_tokens`, `cache_read_input_tokens` (`reply`) |
 | `fake` | what its script gives it | what its script gives it | what its script gives it |
 
 The options reported are the fields of the request body beyond the call itself — not the model, not
 the prompt, a system message or the questions of a decision call, and not the structured output the
 adapter derived from the constraint. The time is measured by the adapter around the request: none of
-the three servers states a timing in the reply of these endpoints. `fake` takes a `report` in a
+the three servers states a timing in the reply of these endpoints. The `claude` command does, so
+the timings of `claude_cli` come from `reply`; its `cost_usd` is the command's estimate at list
+prices, not a charge under a subscription, and the prompt tokens of its `usage` include those written
+to and read from the cache. `fake` takes a `report` in a
 scripted entry or as a call option, in the form above.
 
 A looked-up fact is asked of the server after the call and kept per model for the life of the

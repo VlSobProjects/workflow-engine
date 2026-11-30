@@ -183,9 +183,37 @@ Not this decision. The note keeps its options; it is built when a scenario asks.
 - Supersedes nothing.
 
 ## Implementation notes
-- The freeze-gate evidence is a run on the owner's subscription; the tests never reach the command.
+- Built in session `2026-11-30-implementation-5` as `src/workflow_engine_providers/claude_cli.py`,
+  with its tests on a scripted process (`tests/fixtures/scripted_command.py`); the tests never reach
+  the command.
+- The fixed argument list: `--print`, `--output-format json`, `--tools ""`,
+  `--disallowedTools "mcp__*"`, `--strict-mcp-config`, `--safe-mode`, `--disable-slash-commands`,
+  `--no-session-persistence`, `--permission-prompts none`; then `--system-prompt-file`, `--model`
+  and, where one is named, `--effort`. The system prompt is passed as a file beside the empty
+  directory, never as an argument.
+- The model and the effort are the only values of a node that become arguments. Each is held to a
+  name of letters, digits and `._:/[]-`; another value fails the call as `invalid_request` before
+  the command starts.
+- A credential the provider block names and the environment does not hold leaves the login: the
+  keys are removed all the same, and the report states `command_login`.
+- The shipped example configuration seats no `claude_cli` block: its test seats every block it
+  holds, and the command is not installed where the tests run.
+- Observed on version 2.1.329 of the command. An answered call of one sentence carried 755 prompt
+  tokens written to the cache beside 2 input tokens: what the command adds around a prompt is in the
+  prompt tokens of every call. The time to the first token was within 40 ms of the total in the
+  calls observed: the document is printed whole.
+- Freeze-gate evidence, session `2026-11-30-implementation-5`: the scenario `documentation-digest`
+  run through the command line with the provider `local` seated on `claude_cli` and the model
+  `sonnet`, on the owner's subscription, over two public pages. The run ended with exit code `0` and
+  both deliverables in 23 seconds. Its three `llm` records each name one turn, the model that
+  answered, `constraint_requested` `schema` beside `constraint_applied` `none`, the credential
+  `command_login` and the version of the command; the replies of the `json` nodes were bound from
+  the text at the first attempt.
 
 ## Change log
+- 2026-11-30: amended in session `2026-11-30-implementation-5` with what the build settled: the
+  system prompt as a file, the model and the effort held to a name, a named credential that is not
+  set, and the evidence of the freeze gate. Implementation notes rewritten to the delivered result.
 - 2026-11-30: opened in session `2026-11-30-architecture-2` from the note
   `2026-11-30-command-line-agent-as-a-provider`, with the owner's decisions: an ADR of its own, one
   adapter for one command, no schema validation by the command, the key removed from the environment
