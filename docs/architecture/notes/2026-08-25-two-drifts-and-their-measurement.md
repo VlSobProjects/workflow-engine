@@ -5,7 +5,7 @@
   scenario is actually evidence of. The claim the project rests on — that precise steps, exact
   prompts and checkable conditions compress a model's nondeterminism to an acceptable distance —
   turned out to cover two different measurements that were being planned as one.
-- **Status:** open
+- **Status:** `promoted → roadmap` — drift A is the exit of phase 3, drift B the protocol of the scenario `load-test-triage` in its consumer project
 - **Affected:** ADR 014 (the model is chosen per node, and the `fake` adapter is the deterministic
   reference), ADR 021 (the record channel is where a run's route is read from), ADR 013 and ADR 017
   (the typed answer and the bounds are the mechanisms under test), ADR 011 (the deliverable that is

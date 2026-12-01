@@ -47,7 +47,7 @@ runs: questions to an operator and nodes that write the nodes of a new definitio
 what a person or an agent is shown. Whether a surface other than the command line — a web client
 over the question document of ADR 019, an installed stack with a controller
 (note `2026-11-30-installed-stack-with-a-web-controller`) — belongs to the engine, to a module beside
-it or to a project of its own is decided in this phase, against the boundary `purpose.md` draws.
+it or to a project of its own is decided in this phase, against the boundary `purpose.md` draws. Two things come before the flow is built, set by the triage of `2026-12-01-architecture-1`: a test that holds the shape of the surfaces the consumers read, and the ADR on an error value no transition names — the runtime default that fails the workflow under its code, the consumers told by letter first — because the flow writes transitions and has to stand on a decided behaviour.
 
 The publication row gates a release — a version an operator can obtain and rely on — not the
 visibility of the repository. The repository is readable in public from phase 2 on, as an engine in
@@ -88,5 +88,5 @@ moved step 18 to phase 3, and by `2026-11-30-architecture-3`, which replaced the
 | 14 | The data-generation discussion, then the dataset variants — real captures of a system under test under a real load rig, conditions induced for real, derived variants by window selection — with the domain parsing module and the declared thresholds of the drift-B protocol | discussion done in `2026-08-26-architecture-1`; the rest moved out of the phase by `2026-11-30-architecture-3`, to the consumer project that builds `load-test-triage` |
 | 15 | Build the full exit scenario by hand on the generated variants and run the drift-B measurement that closes the phase | moved out of the phase by `2026-11-30-architecture-3`: the build and the measurement belong to the consumer project, the hand-build claim is dropped |
 | 20 | The shipped example that closes the phase: requests to a support desk, generated and kept in the repository, in which a model finds the ticket a request is about, code confirms the identifier against the text and the list of known tickets, a model that could not be confirmed is given more of the correspondence inside a loop bounded by the messages there are, and a request the flow cannot decide ends in a handover report; run on the `fake` adapter, on a local model and through `claude_cli` | done in `2026-12-01-implementation-1`: `support-ticket-triage`, measured on four models |
-| 21 | The triage of every `open` architecture note: its phase, a promotion or a drop, as the closing rule of a phase asks | pending |
+| 21 | The triage of every `open` architecture note: its phase, a promotion or a drop, as the closing rule of a phase asks | done in `2026-12-01-architecture-1`: two notes promoted, one dropped, twelve assigned to a later phase; no open note is left untriaged |
 | 22 | Close the phase: the exit example passes, the notes are triaged, `development` is merged into `main` | pending |

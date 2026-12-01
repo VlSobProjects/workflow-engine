@@ -31,3 +31,14 @@ except the node record.
 
 - How many shipped definitions rely on a fallthrough after an error today.
 - Whether the warning belongs to the help contract of an action, which already lists its error codes.
+
+## Triage, 2026-12-01-architecture-1
+
+Phase 3, as its first ADR. The direction the owner took is the runtime default: an error value no
+transition names fails the workflow under its code. The reasons: the authoring flow of phase 3
+writes transitions and has to stand on a decided behaviour, and the shipped definitions show both
+sides of the gap — of their 228 nodes with transitions, 64 begin with an unguarded one, and 103
+carry a failure transition written by hand against it, 33 of them in `support-ticket-triage` alone.
+A definition check was weighed and not taken: every action and function would have to declare
+whether it can fail, and a warning that fires on 64 nodes of the shipped examples is not read. The
+consumers are told by letter before the behaviour changes.
