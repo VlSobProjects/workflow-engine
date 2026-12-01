@@ -752,8 +752,11 @@ and visit has an anchor of its own, so a link can point at one visit of a run.
 - Values are shown by default, rendered as `show-parameter` renders them and cut at 160 characters; a
   cut value says so and gives its full length. `--no-values` leaves the values out, and with them the
   resolved text of a pending question.
-- The home directory of the machine writing the report is replaced by `~` in the values, and the
-  document says so. A path outside it stays as the session names it.
+- The home directory of the machine writing the report is replaced by `~` in the values and in the
+  resolved text of a pending question, and the document says so. A path outside it stays as the
+  session names it. The details of the journal are shown as they are stored and are not covered:
+  `artifacts_exported` names the destination of an export, so a report of a session exported under a
+  home directory carries that path.
 - The file carries its styles, its script and its data and loads nothing: it opens from a disk or a
   static host with no network, and it never reaches the session. It needs JavaScript and says so
   without it.

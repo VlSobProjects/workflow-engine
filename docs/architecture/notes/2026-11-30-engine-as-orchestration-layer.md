@@ -32,7 +32,7 @@ agent as its operator and author, not only the runner of a workflow somebody wro
 | --- | --- |
 | Models of several servers by role in one run | exists: a provider entry per role (ADR 014) |
 | Code before and after a model, guards routing by the result | exists: the purpose of the engine |
-| A model behind a subscription | missing: note `2026-11-30-command-line-agent-as-a-provider` |
+| A model behind a subscription | exists since 2026-11-30: the `claude_cli` adapter (ADR 028) |
 | An instruction by which an agent drives any workflow | missing: note `2026-08-21-agent-instruction-and-skill`; the owner agrees its operating half may come before ADR 019 |
 | An agent that writes the workflow | phase 3, the `workflow-authoring` scenario; the largest part |
 | An agent that writes a function for the task | the note `2026-08-28-authoring-extends-to-components`, not triaged |

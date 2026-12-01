@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Trigger:** session `2026-11-28-investigation-4`, next step 1: the digest assigns a model to each
   role (selector, worker), and the best assignment depends on the model server the run goes to.
-- **Status:** `open`
+- **Status:** `dropped (a provider entry per role in the configuration does it, and no caller beside the digest's operator asked)`
 - **Affected:** ADR 014 (the `llm` node and its `provider` and `model` keys), ADR 016 (references in
   template text), ADR 012 (the session record)
 

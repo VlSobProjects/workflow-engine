@@ -36,3 +36,11 @@ same on every GitHub-hosted runner and names no one.
   shown as stored?
 - Which journal events carry a path, beside `artifacts_exported`?
 - Should `--no-values` leave the paths of the journal details out as well?
+
+## Triage, 2026-12-01-architecture-1
+
+Stays in a later phase: widening the replacement is a decision that supersedes ADR 022. Option A is
+taken now, as far as the documentation goes: `README.md` says that the replacement covers the
+values and the text of a pending question and not the details of the journal, so an operator who
+exports under a home directory and publishes the report is told what the document carries. The
+published demonstration is not affected: its reports are written on a hosted runner.

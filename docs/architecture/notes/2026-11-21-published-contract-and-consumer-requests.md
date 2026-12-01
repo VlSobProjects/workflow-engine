@@ -93,3 +93,12 @@ change. Two constraints shape it:
    exist.
 5. Whether the reconciliation POC, the one consumer with a second contributor, joins the desk (the
    owner intends to do it from that project), so that its requests reach the engine by the same path.
+
+## Triage, 2026-12-01-architecture-1
+
+The publication phase: a version range in place of a pinned commit needs the version and the
+delivery channel that phase brings, and phase 3 changes the surfaces a contract would fix — the
+question document, the behaviour of an unguarded transition, perhaps a second transport. One part
+comes earlier, at the start of phase 3 and before the first of those changes: a test that holds the
+shape of the surfaces the consumers already read, the ones the scenario `model-call-reading` lists
+and says nothing checks as a set. It needs no ADR.
