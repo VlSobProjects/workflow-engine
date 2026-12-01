@@ -38,7 +38,8 @@ from, and `.github/scripts/pages_index.py` computes the site's pages from the pu
 
 - Works now: the graph runner with guards, validators and visit caps; persisted, resumable sessions;
   interactive `ask` nodes that pause for an answer; `llm` nodes calling a model through provider
-  adapters (OpenAI-compatible, LM Studio, Ollama), with every call audited; per-visit node records
+  adapters (OpenAI-compatible, LM Studio, Ollama, the `claude` command run headless), with every call
+  audited; per-visit node records
   and read commands (`show-state`, `show-journal`, `show-records`); `show-definition`, the process a
   definition resolves to with the hash that identifies it; a `report` command writing one
   self-contained HTML account of a session — graph, path, parameters, artifacts; a self-describing
